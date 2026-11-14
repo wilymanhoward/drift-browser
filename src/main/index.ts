@@ -1037,8 +1037,9 @@ async function createWindow(
   const count = previous.reduce(
     (sum, session) =>
       sum +
-      session.tabs.filter((t) => !t.essentialId && t.url !== NEW_TAB_URL)
-        .length,
+      session.tabs.filter(
+        (t) => !profile.essentials.covers(t) && t.url !== NEW_TAB_URL,
+      ).length,
     0,
   );
   if (count) void offerRestore(previous, count);
