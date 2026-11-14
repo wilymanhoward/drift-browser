@@ -425,7 +425,8 @@ export class TabManager {
     this.emit();
   }
   // Brings a saved window's tabs into this one, after Drift opened a new tab
-  // instead of the last session. Essentials are already here and are skipped;
+  // instead of the last session. Essentials are already here and are skipped
+  // (also a pinned copy saved without its link, which came back doubled);
   // an untouched new tab gives way to the restored tabs.
   restoreSaved(saved: SavedSession) {
     const blank =
@@ -437,10 +438,9 @@ export class TabManager {
         this.workspaces.push(workspace);
     for (const group of saved.groups ?? [])
       if (!this.groups.some((g) => g.id === group.id)) this.groups.push(group);
-    const linked = new Set(this.tabs.map((t) => t.essentialId));
     let active: string | undefined;
     for (const tab of saved.tabs) {
-      if (tab.essentialId && linked.has(tab.essentialId)) continue;
+      if (this.environment.essentials.covers(tab)) continue;
       if (this.tabs.some((t) => t.state.id === tab.id)) continue;
       this.create(
         tab.url,
