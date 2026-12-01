@@ -36,6 +36,15 @@ export class Essentials {
     this.save();
     return true;
   }
+  // Whether a saved tab is one of these, so restoring it would add a second
+  // copy: linked to an Essential, or a pinned tab at an Essential's address
+  // (pinned before its page loaded, or saved by an older build).
+  covers(tab: { essentialId?: string; pinned?: boolean; url: string }) {
+    return (
+      !!tab.essentialId ||
+      (tab.pinned === true && this.list.some((e) => e.url === tab.url))
+    );
+  }
   remove(id: string) {
     if (!this.list.some((e) => e.id === id)) return;
     this.list = this.list.filter((e) => e.id !== id);
