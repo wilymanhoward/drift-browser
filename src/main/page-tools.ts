@@ -81,6 +81,11 @@ export class PageTools {
             click: () => clipboard.writeText(p.linkURL),
           },
         );
+      if (p.mediaType === 'image' && p.hasImageContents)
+        items.push({
+          label: 'Copy image',
+          click: () => page.copyImageAt(p.x, p.y),
+        });
       if (p.mediaType === 'image' && isWebURL(p.srcURL))
         items.push({
           label: 'Save image as…',
