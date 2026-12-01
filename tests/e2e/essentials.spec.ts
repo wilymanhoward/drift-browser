@@ -106,3 +106,64 @@ test('Essentials show the site icon, reach new windows and outlast a restart', a
     server.close();
   }
 });
+
+test('A woken Essential that moves to another page stays one Essential', async () => {
+  test.setTimeout(90000);
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(`<title>${req.url}</title><p>${req.url}`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  );
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${test.info().outputPath('profile')}`],
+    env,
+  });
+  const chromes = () =>
+    app.windows().filter((page) => page.url().includes('/renderer/index.html'));
+  const essentials = (chrome: Page) => chrome.locator('.tab-row.essential');
+  try {
+    const chrome = await chromeWindow(app);
+    await chrome.evaluate((url) => window.drift.navigate(url), `${origin}/start`);
+    await expect
+      .poll(async () => (await chrome.evaluate(() => window.drift.getState())).url)
+      .toBe(`${origin}/start`);
+    await chrome.evaluate(async () => {
+      const state = await window.drift.getState();
+      await window.drift.tab({ type: 'pin', id: state.activeTabId });
+    });
+
+    // A new window gets the Essential asleep; selecting it wakes it there.
+    await chrome.evaluate(() => window.drift.action('new-window'));
+    await expect.poll(() => chromes().length).toBe(2);
+    const second = chromes().find((page) => page !== chrome)!;
+    await expect(essentials(second)).toHaveCount(1);
+    await second.evaluate(async () => {
+      const state = await window.drift.getState();
+      const tile = state.tabs.find((t) => t.pinned)!;
+      await window.drift.tab({ type: 'select', id: tile.id });
+    });
+    await second.evaluate((url) => window.drift.navigate(url), `${origin}/moved`);
+    await expect
+      .poll(async () => (await second.evaluate(() => window.drift.getState())).url)
+      .toBe(`${origin}/moved`);
+
+    // Pinning another page makes every window sync its Essentials again.
+    await chrome.evaluate(() => window.drift.action('new-tab'));
+    await chrome.evaluate(async (url) => {
+      await window.drift.navigate(url);
+      const state = await window.drift.getState();
+      await window.drift.tab({ type: 'pin', id: state.activeTabId });
+    }, `${origin}/other`);
+    for (const page of chromes()) await expect(essentials(page)).toHaveCount(2);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
