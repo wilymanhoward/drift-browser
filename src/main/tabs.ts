@@ -1662,6 +1662,8 @@ export class TabManager {
     this.tabs.splice(this.tabs.indexOf(replacement), 1);
     this.tabs.splice(index, 0, replacement);
     replacement.details = tab.details;
+    // Without its link a woken Essential is adopted again as a new one.
+    replacement.essentialId = tab.essentialId;
     return replacement;
   }
   // Reads a live page's description and, if asked, its preview. A reading that
