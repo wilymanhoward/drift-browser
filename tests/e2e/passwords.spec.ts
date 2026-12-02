@@ -16,6 +16,42 @@ const page = (app: ElectronApplication, script: string) =>
     script,
   );
 
+// Real input from the main process; the page's own synthetic events don't count.
+const click = (app: ElectronApplication, selector: string) =>
+  app.evaluate(async ({ BrowserWindow }, selector) => {
+    const contents = (
+      BrowserWindow.getAllWindows()[0].contentView
+        .children[0] as Electron.WebContentsView
+    ).webContents;
+    const { x, y } = await contents.executeJavaScript(
+      `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`,
+    );
+    contents.focus();
+    contents.sendInputEvent({
+      type: 'mouseDown',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
+    contents.sendInputEvent({
+      type: 'mouseUp',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
+  }, selector);
+const type = (app: ElectronApplication, text: string) =>
+  app.evaluate(({ BrowserWindow }, text) => {
+    const contents = (
+      BrowserWindow.getAllWindows()[0].contentView
+        .children[0] as Electron.WebContentsView
+    ).webContents;
+    for (const keyCode of text)
+      contents.sendInputEvent({ type: 'char', keyCode });
+  }, text);
+
 // Drift's own password panel, a transparent view over the page.
 const popup = (app: ElectronApplication, script: string) =>
   app.evaluate(({ BrowserWindow }, code) => {
@@ -66,10 +102,24 @@ test('saves a sign-in encrypted, fills it back, and deletes it', async () => {
     await expect
       .poll(() => page(app, 'Boolean(document.querySelector("#go"))'))
       .toBe(true);
+    // A page's own scripts can't raise the save prompt.
     await page(
       app,
       `for (const [id, v] of [['user','me@example.com'],['pass','hunter2']]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } document.getElementById('go').click();`,
     );
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(
+      await popup(app, `document.querySelector('.title')?.textContent`),
+    ).toBeFalsy();
+    await page(app, 'location.reload()');
+    await expect
+      .poll(() => page(app, 'Boolean(document.querySelector("#go"))'))
+      .toBe(true);
+    await click(app, '#user');
+    await type(app, 'me@example.com');
+    await click(app, '#pass');
+    await type(app, 'hunter2');
+    await click(app, '#go');
     await expect
       .poll(() => popup(app, `document.querySelector('.title')?.textContent`))
       .toBe('Save password?');
@@ -90,7 +140,7 @@ test('saves a sign-in encrypted, fills it back, and deletes it', async () => {
     await expect
       .poll(() => page(app, 'Boolean(document.querySelector("#go"))'))
       .toBe(true);
-    await page(app, `document.getElementById('user').click()`);
+    await click(app, '#user');
     await expect
       .poll(() =>
         popup(app, `document.querySelector('.row .name')?.textContent`),

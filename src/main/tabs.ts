@@ -250,6 +250,8 @@ export class TabManager {
       // Returns a cleanup that undoes the window-specific hooks.
       track: (page: WebContents, adopted: boolean) => () => void;
       settings: () => import('../shared/settings').Settings;
+      // A short message over the page, written by Drift, not the site.
+      notice: (notice: import('./page-notice').Notice) => void;
       closeFind: () => void;
       findActive: () => boolean;
       pageAction: (action: PageAction) => void;
@@ -785,8 +787,29 @@ export class TabManager {
     // them hears back. They stay sandboxed and open further links as tabs.
     on('did-create-window', (popup) => {
       const contents = popup.webContents;
+      // The title bar always names the site, so a pop-up can't pass itself
+      // off as another site's sign-in by its page title alone.
+      const retitle = (title = contents.getTitle()) => {
+        if (popup.isDestroyed()) return;
+        const site = siteName(contents.getURL());
+        popup.setTitle(site ? (title ? `${site} — ${title}` : site) : title);
+      };
+      contents.on('page-title-updated', (event, title) => {
+        event.preventDefault();
+        retitle(title);
+      });
+      contents.on('did-navigate', () => retitle());
+      contents.on('did-navigate-in-page', () => retitle());
+      const popupActivation = userActivation();
+      contents.on('before-mouse-event', (_event, mouse) =>
+        popupActivation.mouse(mouse),
+      );
+      contents.on('before-input-event', (_event, input) =>
+        popupActivation.key(input),
+      );
       contents.setWindowOpenHandler(({ url }) => {
-        if (isWebURL(url) && !this.disposed) this.create(url);
+        if (isWebURL(url) && !this.disposed && popupActivation.consume())
+          this.create(url);
         return { action: 'deny' };
       });
       contents.on('will-navigate', (event, url) => {
@@ -797,7 +820,9 @@ export class TabManager {
       });
     });
     let splitClickAt = 0;
+    const activation = userActivation();
     on('before-mouse-event', (_event, mouse) => {
+      activation.mouse(mouse);
       if (mouse.type !== 'mouseDown' && mouse.type !== 'mouseUp') return;
       splitClickAt = mouse.button === 'left' ? Date.now() : 0;
     });
@@ -806,6 +831,24 @@ export class TabManager {
       const splitLink =
         disposition === 'background-tab' && Date.now() - splitClickAt < 1000;
       splitClickAt = 0;
+      // Pop-up blocker: a page opens a window or tab only right after a click
+      // or key press, and only one per press, as in Chrome.
+      if (!activation.consume()) {
+        if (isWebURL(url) && !this.disposed) {
+          const site = siteName(page.getURL());
+          this.environment.notice({
+            text: `Pop-up blocked${site ? ` on ${site}` : ''}`,
+            action: {
+              label: 'Open',
+              run: () => {
+                if (!this.disposed) this.create(url);
+              },
+            },
+            wait: 8000,
+          });
+        }
+        return { action: 'deny' };
+      }
       if (disposition === 'new-window' && isWebURL(url) && !this.disposed)
         return {
           action: 'allow',
@@ -834,6 +877,7 @@ export class TabManager {
       return { action: 'deny' };
     });
     on('before-input-event', (event, input) => {
+      activation.key(input);
       // Native focus events can arrive after the first key in a newly focused page.
       if (input.type === 'keyDown' && this.activeId !== tab.state.id)
         this.select(tab.state.id);
@@ -847,6 +891,12 @@ export class TabManager {
       this.compactPreview = null;
       this.layout();
       this.emit();
+      // Says who took the screen, so a page can't draw a fake browser or
+      // desktop without the user knowing how to get out.
+      const site = siteName(page.getURL());
+      this.environment.notice({
+        text: `${site || 'This page'} is now full screen. Press Esc to exit.`,
+      });
     });
     on('leave-html-full-screen', () => {
       this.htmlFullscreen = false;
@@ -1900,4 +1950,36 @@ export class TabManager {
         tab.view.webContents.close();
     this.tabs = [];
   }
+}
+
+// The host a person reads to tell sites apart (punycode, so look-alike
+// letters show), or '' for pages that aren't web pages.
+function siteName(url: string) {
+  try {
+    const parsed = new URL(url);
+    return /^https?:$/.test(parsed.protocol) ? parsed.host : '';
+  } catch {
+    return '';
+  }
+}
+
+// Chrome's transient user activation: a real click or key press lets the
+// page open one window within the next few seconds.
+const ACTIVATION_MS = 5000;
+function userActivation() {
+  let at = 0;
+  return {
+    mouse(mouse: Electron.MouseInputEvent) {
+      if (mouse.type === 'mouseDown' || mouse.type === 'mouseUp')
+        at = Date.now();
+    },
+    key(input: Input) {
+      if (input.type === 'keyDown') at = Date.now();
+    },
+    consume() {
+      const active = Date.now() - at < ACTIVATION_MS;
+      at = 0;
+      return active;
+    },
+  };
 }
