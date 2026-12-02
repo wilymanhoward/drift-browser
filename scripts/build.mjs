@@ -24,6 +24,12 @@ export async function buildElectron() {
       'electron-chrome-web-store',
     ],
   });
+  // The filter worker runs on its own, so it bundles the filter parser.
+  await build({
+    ...shared,
+    entryPoints: { 'main/filter-worker': 'src/main/filter-worker.ts' },
+    external: ['electron'],
+  });
   // Sandboxed preloads can only require electron, so they bundle the rest.
   await build({
     ...shared,

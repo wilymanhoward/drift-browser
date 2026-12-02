@@ -1,4 +1,5 @@
 import type Store from 'electron-store';
+import { BackgroundSave } from './background-save';
 import { isWebURL } from '../shared/navigation';
 
 const ICON = /^data:image\/[\w.+-]+;base64,[a-z\d+/]+=*$/i;
@@ -11,6 +12,7 @@ export class SiteIcons {
   private icons = new Map<string, string>();
   private store: Store<{ icons: unknown }> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private saver: BackgroundSave | null = null;
   async load() {
     try {
       const { default: ElectronStore } = await import('electron-store');
@@ -22,6 +24,7 @@ export class SiteIcons {
         for (const [origin, icon] of Object.entries(raw))
           if (isWebURL(origin) && valid(icon)) this.icons.set(origin, icon);
       this.store = store;
+      this.saver = new BackgroundSave(store.path);
     } catch {
       // Icons are a nicety: without storage they last for this run only.
     }
@@ -42,15 +45,22 @@ export class SiteIcons {
     ))
       this.icons.delete(old);
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), 1000);
+    this.timer = setTimeout(() => {
+      // Kept in memory if it fails; the next new icon saves again.
+      this.saver
+        ?.write({ icons: Object.fromEntries(this.icons) })
+        .catch(() => undefined);
+    }, 1000);
   }
   // Which sites were open is browsing data, so it goes when history does.
   clear() {
     this.icons.clear();
     this.flush();
   }
+  // Synchronous, for quitting and clearing browsing data.
   flush() {
     clearTimeout(this.timer);
+    this.saver?.supersede();
     try {
       this.store?.set('icons', Object.fromEntries(this.icons));
     } catch {
