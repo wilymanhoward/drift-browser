@@ -694,7 +694,12 @@ export default function App() {
                 draggable
                 onMouseEnter={(event) => hoverCard(tab.id, event.currentTarget)}
                 onMouseLeave={() => dismissCard(120)}
-                onMouseDown={() => dismissCard()}
+                onMouseDown={(event) => {
+                  dismissCard();
+                  // A wheel press on a scrolling list starts autoscroll, which
+                  // swallows the middle click that closes the tab.
+                  if (event.button === 1) event.preventDefault();
+                }}
                 onDragStart={(event) => {
                   dismissCard();
                   dragged.current = tab.id;

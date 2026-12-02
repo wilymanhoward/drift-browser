@@ -310,3 +310,68 @@ test('corrupt session is preserved and reported without blocking launch', async 
   }
   expect(await readFile(file, 'utf8')).toBe(original);
 });
+
+test('a long tab list keeps a slim scrollbar and closes tabs on middle click', async () => {
+  test.setTimeout(120_000);
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<title>Page ${req.url}</title>`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const app = await launch(test.info().outputPath('profile'));
+  try {
+    const chrome = await chromeWindow(app);
+    await chrome.evaluate(() => window.drift.sidebar({ pinned: true }));
+    const before = await chrome.getByRole('tab').count();
+    for (let i = 0; i < 30; i++)
+      await chrome.evaluate(async (url) => {
+        await window.drift.action('new-tab');
+        await window.drift.navigate(url);
+      }, `${origin}/${i}`);
+    await expect(chrome.getByRole('tab')).toHaveCount(before + 30);
+    const list = chrome.locator('.tabs');
+    await expect
+      .poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight))
+      .toBe(true);
+    expect(
+      await list.evaluate(
+        (el) => (el as HTMLElement).offsetWidth - el.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(4);
+    await chrome.getByRole('tab').last().click({ button: 'middle' });
+    await expect(chrome.getByRole('tab')).toHaveCount(before + 29);
+    // Native input, as a real wheel press arrives (Playwright's click skips
+    // the browser's autoscroll handling).
+    await chrome.getByRole('tab').nth(5).scrollIntoViewIfNeeded();
+    const box = (await chrome.getByRole('tab').nth(5).boundingBox())!;
+    await app.evaluate(
+      ({ BrowserWindow }, { x, y }) => {
+        const page = BrowserWindow.getAllWindows()[0].webContents;
+        page.sendInputEvent({ type: 'mouseMove', x, y });
+        page.sendInputEvent({
+          type: 'mouseDown',
+          x,
+          y,
+          button: 'middle',
+          clickCount: 1,
+        });
+        page.sendInputEvent({
+          type: 'mouseUp',
+          x,
+          y,
+          button: 'middle',
+          clickCount: 1,
+        });
+      },
+      {
+        x: Math.round(box.x + box.width / 2),
+        y: Math.round(box.y + box.height / 2),
+      },
+    );
+    await expect(chrome.getByRole('tab')).toHaveCount(before + 28);
+  } finally {
+    await app.close();
+    server.close();
+  }
+});

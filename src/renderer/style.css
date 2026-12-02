@@ -393,10 +393,26 @@ aside.collapsed .window-controls {
   gap: 6px 6px;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
   margin-right: -2px;
   padding-right: 2px;
+}
+/* A slim bar that shows only while the pointer is over the tabs. The
+   standard scrollbar-width would override these, so it is not set. */
+.tabs::-webkit-scrollbar {
+  width: 4px;
+}
+.tabs::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tabs::-webkit-scrollbar-button {
+  display: none;
+}
+.tabs::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 2px;
+}
+.tabs:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
 }
 .collapsed .tabs {
   grid-template-columns: 1fr;
