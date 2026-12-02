@@ -1677,8 +1677,11 @@ export class TabManager {
     }
     // Under memory pressure, any background tab idle for a minute sleeps early.
     const { total, free } = process.getSystemMemoryInfo();
-    const minutes =
-      free / total < 0.15 ? 1 : this.environment.settings().unloadMinutes;
+    const low = free / total < 0.15;
+    const settings = this.environment.settings();
+    // Otherwise tabs stay loaded, unless the user also wants the timer and limit.
+    if (!low && settings.sleepOnlyWhenLowMemory) return;
+    const minutes = low ? 1 : settings.unloadMinutes;
     const cutoff = Date.now() - minutes * 60000;
     for (const tab of this.tabs) if (tab.lastActive < cutoff) this.sleep(tab);
     this.limitAwake();
@@ -1687,6 +1690,12 @@ export class TabManager {
   // used first to go. Loading tabs are skipped and caught on the next check.
   private limitAwake() {
     if (this.disposed) return;
+    const { total, free } = process.getSystemMemoryInfo();
+    if (
+      this.environment.settings().sleepOnlyWhenLowMemory &&
+      free / total >= 0.15
+    )
+      return;
     const awake = this.tabs
       .filter((tab) => this.canSleep(tab))
       .sort((a, b) => b.lastActive - a.lastActive);

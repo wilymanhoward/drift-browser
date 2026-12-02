@@ -26,6 +26,11 @@ it('validates preferences, search templates, and unique normalized shortcuts', (
   ).toThrow();
   delete legacy.maxAwakeTabs;
   expect(parseSettings(legacy).maxAwakeTabs).toBe(20);
+  delete legacy.sleepOnlyWhenLowMemory;
+  expect(parseSettings(legacy).sleepOnlyWhenLowMemory).toBe(true);
+  expect(() =>
+    parseSettings({ ...DEFAULT_SETTINGS, sleepOnlyWhenLowMemory: 'yes' }),
+  ).toThrow();
   expect(() =>
     parseSettings({ ...DEFAULT_SETTINGS, maxAwakeTabs: 0 }),
   ).toThrow();
