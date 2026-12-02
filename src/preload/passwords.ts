@@ -2,6 +2,8 @@ import { ipcRenderer } from 'electron';
 
 // Runs in every page's isolated world. It never sees saved passwords until
 // the user picks one from the menu, and the main process decides the origin.
+// Only real input counts (isTrusted), so a page's own scripts cannot open the
+// picker or the save prompt by faking clicks, typing or submits.
 if (window === window.top && /^https?:$/.test(location.protocol)) {
   const textTypes = ['text', 'email', 'tel', ''];
   let typed: HTMLInputElement | null = null;
@@ -36,6 +38,7 @@ if (window === window.top && /^https?:$/.test(location.protocol)) {
     'input',
     (event) => {
       if (
+        event.isTrusted &&
         event.target instanceof HTMLInputElement &&
         event.target.type === 'password'
       )
@@ -43,11 +46,18 @@ if (window === window.top && /^https?:$/.test(location.protocol)) {
     },
     true,
   );
-  document.addEventListener('submit', capture, true);
+  document.addEventListener(
+    'submit',
+    (event) => {
+      if (event.isTrusted) capture();
+    },
+    true,
+  );
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Enter' && event.target === typed) capture();
+      if (event.isTrusted && event.key === 'Enter' && event.target === typed)
+        capture();
     },
     true,
   );
@@ -55,6 +65,7 @@ if (window === window.top && /^https?:$/.test(location.protocol)) {
   document.addEventListener(
     'click',
     (event) => {
+      if (!event.isTrusted) return;
       const target = event.target as Element;
       const button = target.closest?.('button, input[type="submit"]') as
         HTMLButtonElement | HTMLInputElement | null;

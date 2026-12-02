@@ -9,7 +9,7 @@ import type {
 import type Store from 'electron-store';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { loginOrigin, parseVault } from '../shared/passwords';
+import { parseVault, secureLoginOrigin } from '../shared/passwords';
 import { PasswordPopup } from './password-popup';
 import type { FieldRect } from './password-popup';
 import type {
@@ -107,7 +107,7 @@ class Passwords {
     const frame = event.senderFrame;
     if (!frame || frame.parent || !this.sessions.has(event.sender.session))
       return null;
-    return loginOrigin(frame.url);
+    return secureLoginOrigin(frame.url);
   }
   private popup(win: BrowserWindow) {
     let popup = this.popups.get(win);

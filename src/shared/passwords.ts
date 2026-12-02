@@ -26,6 +26,17 @@ export function loginOrigin(url: string): string | null {
     return null;
   }
 }
+// Logins are only saved and filled where the connection is private: https,
+// or http on this computer (local development).
+export function secureLoginOrigin(url: string): string | null {
+  const origin = loginOrigin(url);
+  if (!origin) return null;
+  const { protocol, hostname } = new URL(origin);
+  return protocol === 'https:' ||
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+    ? origin
+    : null;
+}
 export function parseVault(json: string): SavedLogin[] {
   const value: unknown = JSON.parse(json);
   if (

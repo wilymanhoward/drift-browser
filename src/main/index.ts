@@ -18,6 +18,7 @@ import type { BrowserAction, BrowserState } from '../shared/browser';
 import { TabManager, faviconData } from './tabs';
 import { SiteIcons } from './site-icons';
 import { DownloadPopup } from './download-popup';
+import { PageNotice } from './page-notice';
 import { askToRestore } from './restore-popup';
 import type { FinishedDownload } from './download-popup';
 import { Essentials } from './essentials';
@@ -524,6 +525,7 @@ async function createWindow(
   if (extensions)
     pageTools.extraItems = (page, params) => extensions.menuItems(page, params);
   let extensionTab: WebContents | null = null;
+  const pageNotice = new PageNotice(win);
   const tabs: TabManager = new TabManager(
     win,
     () => {
@@ -555,6 +557,11 @@ async function createWindow(
         };
       },
       settings: windowSettings,
+      notice: (notice) =>
+        void pageNotice.show(notice, tabs.active.view.getBounds(), {
+          css: themeCSS(windowSettings(), settings.dark),
+          dark: settings.dark,
+        }),
       closeFind: () => pageTools.closeFind(),
       findActive: () => pageTools.find !== null,
       pageAction: (action) => runPageAction(action),

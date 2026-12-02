@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   loginOrigin,
+  secureLoginOrigin,
   parsePasswordCommand,
   parseVault,
 } from '../src/shared/passwords';
@@ -36,4 +37,18 @@ it('accepts only known password commands', () => {
   });
   expect(() => parsePasswordCommand({ type: 'reveal', id: 'a' })).toThrow();
   expect(() => parsePasswordCommand({ type: 'delete', id: 1 })).toThrow();
+});
+
+it('logins are only kept on private connections', () => {
+  expect(secureLoginOrigin('https://example.com/login')).toBe(
+    'https://example.com',
+  );
+  expect(secureLoginOrigin('http://example.com/login')).toBeNull();
+  expect(secureLoginOrigin('http://localhost:3000/a')).toBe(
+    'http://localhost:3000',
+  );
+  expect(secureLoginOrigin('http://127.0.0.1:8080/')).toBe(
+    'http://127.0.0.1:8080',
+  );
+  expect(secureLoginOrigin('drift://settings')).toBeNull();
 });
