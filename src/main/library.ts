@@ -1,4 +1,5 @@
 import type Store from 'electron-store';
+import { BackgroundSave } from './background-save';
 import { randomUUID } from 'node:crypto';
 import type {
   Bookmark,
@@ -99,6 +100,7 @@ export class BrowserLibrary {
   private value: SavedLibrary = { history: [], bookmarks: [] };
   private store: Store<{ library: unknown }> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private saver: BackgroundSave | null = null;
   error: string | null = null;
   constructor(private changed: () => void) {}
   async load() {
@@ -112,6 +114,7 @@ export class BrowserLibrary {
       if (!parsed) throw new Error('Invalid saved library.');
       this.value = parsed;
       this.store = store;
+      this.saver = new BackgroundSave(store.path);
     } catch {
       this.error =
         'History and bookmark storage is unavailable. The original file is preserved; changes will not be saved.';
@@ -122,7 +125,7 @@ export class BrowserLibrary {
   }
   private schedule() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), 250);
+    this.timer = setTimeout(() => this.saveInBackground(), 250);
     this.changed();
   }
   visit(url: string, title: string, increment: boolean) {
@@ -209,14 +212,34 @@ export class BrowserLibrary {
       ...this.value,
       bookmarks: [...added, ...this.value.bookmarks],
     };
+    this.saver?.supersede();
     this.store.set('library', next);
     this.value = next;
     this.changed();
     return { added: added.length, skipped };
   }
+  private saveInBackground() {
+    clearTimeout(this.timer);
+    if (!this.saver) return;
+    this.saver.write({ library: this.value }).then(
+      () => {
+        if (this.error) {
+          this.error = null;
+          this.changed();
+        }
+      },
+      () => {
+        this.error =
+          'History and bookmarks could not be saved. Check available disk space and file permissions.';
+        this.changed();
+      },
+    );
+  }
+  // Synchronous, for quitting and other saves that must land at once.
   flush() {
     clearTimeout(this.timer);
     if (!this.store) return;
+    this.saver?.supersede();
     try {
       this.store.set('library', this.value);
       if (this.error) {

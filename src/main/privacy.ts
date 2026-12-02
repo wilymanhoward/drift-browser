@@ -1,4 +1,4 @@
-import { app, dialog, webContents } from 'electron';
+import { app, dialog, utilityProcess, webContents } from 'electron';
 import type { BrowserWindow, Session, WebContents } from 'electron';
 import type Store from 'electron-store';
 import {
@@ -69,8 +69,12 @@ export async function loadFilters() {
   const snapshot = JSON.parse(
     await readFile(path.join(bundled, 'full-engine.json'), 'utf8'),
   ) as { updatedAt: number };
-  const fallback = await readFile(path.join(bundled, 'full-engine.bin'));
-  bundledResources = ElectronBlocker.deserialize(fallback).resources;
+  // Loaded once: the bundled engine supplies the scriptlets, and is the
+  // engine itself when there's no usable cache.
+  const fallback = ElectronBlocker.deserialize(
+    await readFile(path.join(bundled, 'full-engine.bin')),
+  );
+  bundledResources = fallback.resources;
   try {
     engine = ElectronBlocker.deserialize(await readFile(cached));
     // A cache written by an older Drift may hold downloaded scriptlets.
@@ -79,7 +83,7 @@ export async function loadFilters() {
     if (updatedAt < snapshot.updatedAt || !engine.resources.scriptlets.length)
       throw new Error('Incomplete or superseded filters');
   } catch {
-    engine = ElectronBlocker.deserialize(fallback);
+    engine = fallback;
     updatedAt = snapshot.updatedAt;
   }
   const update = () => {
@@ -104,9 +108,7 @@ export function refreshFilters(): Promise<void> {
       const text = await Promise.all(REMOTE.map(download));
       if (text.some((body) => body.length < 1000 || /^\s*</.test(body)))
         throw new Error('Invalid filter list');
-      const next = ElectronBlocker.parse(text.join('\n'), {
-        enableCompression: true,
-      });
+      const next = ElectronBlocker.deserialize(await parseInWorker(text));
       next.resources = bundledResources;
       if (!next.resources.scriptlets.length)
         throw new Error('Missing scriptlets');
@@ -124,6 +126,30 @@ export function refreshFilters(): Promise<void> {
     }
   })();
   return refreshing;
+}
+// Parses filter lists in a utility process and returns the serialized engine.
+function parseInWorker(lists: string[]) {
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const worker = utilityProcess.fork(
+      path.join(__dirname, 'filter-worker.cjs'),
+      [],
+      { serviceName: 'Drift filter update' },
+    );
+    const timer = setTimeout(() => worker.kill(), 120000);
+    let done = false;
+    worker.once('message', ({ engine }: { engine: Uint8Array | null }) => {
+      done = true;
+      clearTimeout(timer);
+      worker.kill();
+      if (engine) resolve(engine);
+      else reject(new Error('Filter parse failed'));
+    });
+    worker.once('exit', () => {
+      clearTimeout(timer);
+      if (!done) reject(new Error('Filter worker stopped'));
+    });
+    worker.postMessage(lists);
+  });
 }
 export function cleanTracking(url: string): string {
   if (!isWebURL(url)) return url;
@@ -203,6 +229,7 @@ export class PrivacyController {
   private lifetime = 0;
   private statsStore: Store<{ blocked: unknown }> | null = null;
   private statsTimer: ReturnType<typeof setTimeout> | undefined;
+  private countTimer: ReturnType<typeof setTimeout> | undefined;
   private upgrades = new Map<number, string>();
   private failed = new Map<number, string>();
   private grants = new Map<number, Set<string>>();
@@ -370,7 +397,13 @@ export class PrivacyController {
             /* Statistics are best-effort. */
           }
         }, 2000);
-        this.changed();
+        // An ad-heavy page blocks dozens of requests at once; each update
+        // resends every tab to every window, so the count updates at most
+        // four times a second.
+        this.countTimer ??= setTimeout(() => {
+          this.countTimer = undefined;
+          this.changed();
+        }, 250);
       }
       // Redirects swap ad scripts for harmless stubs so players keep working.
       callback(
@@ -698,6 +731,7 @@ export class PrivacyController {
   dispose() {
     this.active = false;
     clearTimeout(this.statsTimer);
+    clearTimeout(this.countTimer);
     try {
       this.statsStore?.set('blocked', this.lifetime);
     } catch {
