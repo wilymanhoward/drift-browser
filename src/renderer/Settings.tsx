@@ -181,7 +181,8 @@ export default function Settings({ state }: { state: BrowserState }) {
       | 'contentInset'
       | 'contentShadow'
       | 'lockCollapsed'
-      | 'autoHideTopBar',
+      | 'autoHideTopBar'
+      | 'sleepOnlyWhenLowMemory',
     label: string,
     hint?: string,
   ) => (
@@ -355,13 +356,22 @@ export default function Settings({ state }: { state: BrowserState }) {
           <h2>Tab unloader</h2>
           <div className="settings-card settings-fields">
             <p className="panel-note">
-              Inactive pages sleep to save memory. Active, pinned, split and
-              audible tabs stay awake. Beyond the awake limit, the least
-              recently used background tabs sleep right away, and idle tabs
-              sleep early when the computer is low on memory.
+              A sleeping tab stays in the list but unloads its page, which loads
+              again when you open it. Active, pinned, split and audible tabs
+              stay awake. When the computer is low on memory, tabs idle for a
+              minute sleep early.
             </p>
-            {number('unloadMinutes', 'Unload minutes', 1, 1440)}
-            {number('maxAwakeTabs', 'Background tabs kept awake', 1, 50)}
+            {toggle(
+              'sleepOnlyWhenLowMemory',
+              'Sleep tabs only when memory is low',
+              'Keeps every tab loaded until the computer runs short on memory. Turn off to also sleep tabs after the minutes and limit below.',
+            )}
+            {!draft.sleepOnlyWhenLowMemory && (
+              <>
+                {number('unloadMinutes', 'Unload minutes', 1, 1440)}
+                {number('maxAwakeTabs', 'Background tabs kept awake', 1, 50)}
+              </>
+            )}
           </div>
           <h2>Workspaces</h2>
           <div className="settings-card">

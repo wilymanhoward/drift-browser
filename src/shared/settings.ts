@@ -48,6 +48,8 @@ export interface Settings {
   autoHideTopBar: boolean;
   unloadMinutes: number;
   maxAwakeTabs: number;
+  // Tabs sleep only when the computer is short on memory, never by timer.
+  sleepOnlyWhenLowMemory: boolean;
   highlight: Highlight;
   shortcuts: Record<string, string>;
 }
@@ -106,6 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoHideTopBar: true,
   unloadMinutes: 15,
   maxAwakeTabs: 20,
+  sleepOnlyWhenLowMemory: true,
   highlight: 'ember',
   shortcuts: DEFAULT_SHORTCUTS,
 };
@@ -141,6 +144,10 @@ export function parseSettings(value: unknown): Settings {
       (value as Settings).maxAwakeTabs === undefined
         ? DEFAULT_SETTINGS.maxAwakeTabs
         : (value as Settings).maxAwakeTabs,
+    sleepOnlyWhenLowMemory:
+      (value as Settings).sleepOnlyWhenLowMemory === undefined
+        ? DEFAULT_SETTINGS.sleepOnlyWhenLowMemory
+        : (value as Settings).sleepOnlyWhenLowMemory,
     // Settings saved before palettes were offered keep Ember.
     highlight:
       (value as Settings).highlight === undefined
@@ -189,6 +196,7 @@ export function parseSettings(value: unknown): Settings {
     !Number.isInteger(v.maxAwakeTabs) ||
     v.maxAwakeTabs < 1 ||
     v.maxAwakeTabs > 50 ||
+    typeof v.sleepOnlyWhenLowMemory !== 'boolean' ||
     !Object.hasOwn(HIGHLIGHTS, v.highlight) ||
     !v.shortcuts ||
     typeof v.shortcuts !== 'object'

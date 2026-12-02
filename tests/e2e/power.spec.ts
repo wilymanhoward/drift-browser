@@ -250,7 +250,11 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
     // Exercise the actual timeout without a test-only application IPC endpoint.
     await chrome.evaluate(async () => {
       const s = await window.drift.getState();
-      await window.drift.settings({ ...s.settings, unloadMinutes: 1 });
+      await window.drift.settings({
+        ...s.settings,
+        sleepOnlyWhenLowMemory: false,
+        unloadMinutes: 1,
+      });
     });
     await app.evaluate(() => {
       const now = Date.now;
