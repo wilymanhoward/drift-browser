@@ -18,14 +18,21 @@ function imageType(bytes: Uint8Array): string | null {
   return null;
 }
 
-// One navigation that posts the image to Lens.
-export function lensUpload(image: unknown, text: unknown) {
+// A pasted image from a renderer: non-empty, at most 20 MB, and a real
+// PNG, JPEG, GIF, BMP or WebP by its bytes.
+export function checkImage(image: unknown) {
   if (!(image instanceof Uint8Array) || image.byteLength === 0)
     throw new Error('Paste an image to search.');
   if (image.byteLength > MAX_LENS_IMAGE)
     throw new Error('That image is larger than 20 MB.');
   const type = imageType(image);
   if (!type) throw new Error('That file is not an image Lens can read.');
+  return { image, type };
+}
+
+// One navigation that posts the image to Lens.
+export function lensUpload(input: unknown, text: unknown) {
+  const { image, type } = checkImage(input);
   if (typeof text !== 'string' || text.length > MAX_TEXT)
     throw new Error('Invalid search text.');
   const boundary = `----DriftLens${randomUUID()}`;

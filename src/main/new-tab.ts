@@ -39,6 +39,8 @@ export function newTabHTML(
   bookmarks: Bookmark[],
   settings = DEFAULT_SETTINGS,
   icon: (url: string) => string | null = () => null,
+  // A per-run secret only this page can read; it proves a post came from it.
+  token = '',
 ): string {
   lastGreeting =
     lastGreeting < 0
@@ -62,7 +64,7 @@ export function newTabHTML(
     .join('');
   const favorites = `${tiles}<a class="tile add" href="drift://newtab/?add-site"><span class="tile-icon" aria-hidden="true">+</span><span class="tile-name">Add site</span></a>`;
   // Zen's pairing: a grotesque for the words, an italic serif for the accent.
-  return `<!doctype html><html lang="en" data-glass="${settings.glassEffect}" data-wallpaper="${settings.wallpaper !== ''}" data-search="${escapeHTML(searchTemplate(settings))}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>New tab</title><link rel="stylesheet" href="/newtab.css"><script defer src="/newtab.js"></script></head><body><a class="gear" href="drift://newtab/?settings" aria-label="Settings" title="Settings">${GEAR}</a><main><h1 class="greeting">${escapeHTML(greeting)}<em>${escapeHTML(accent)}</em></h1><form id="search" role="search"><label class="sr-only" for="query">Search or enter an address</label>${SEARCH}<span class="query-field"><span class="query-mirror" aria-hidden="true"></span><input id="query" placeholder="Search or enter address" autocomplete="off" spellcheck="false"></span><button type="submit" aria-label="Go" title="Go">${ARROW}</button></form><p role="alert" id="error"></p><section class="favorites" aria-labelledby="favorites-title"><h2 class="sr-only" id="favorites-title">Favourites</h2><nav aria-label="Favourite sites">${favorites}</nav></section></main></body></html>`;
+  return `<!doctype html><html lang="en" data-glass="${settings.glassEffect}" data-wallpaper="${settings.wallpaper !== ''}" data-search="${escapeHTML(searchTemplate(settings))}" data-token="${escapeHTML(token)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>New tab</title><link rel="stylesheet" href="/newtab.css"><script defer src="/newtab.js"></script></head><body><a class="gear" href="drift://newtab/?settings" aria-label="Settings" title="Settings">${GEAR}</a><main><h1 class="greeting">${escapeHTML(greeting)}<em>${escapeHTML(accent)}</em></h1><form id="search" role="search"><label class="sr-only" for="query">Search or enter an address</label>${SEARCH}<span class="query-field"><span class="query-mirror" aria-hidden="true"></span><input id="query" placeholder="Search or enter address" autocomplete="off" spellcheck="false"></span><button type="submit" aria-label="Go" title="Go">${ARROW}</button></form><p role="alert" id="error"></p><section class="favorites" aria-labelledby="favorites-title"><h2 class="sr-only" id="favorites-title">Favourites</h2><nav aria-label="Favourite sites">${favorites}</nav></section></main></body></html>`;
 }
 export async function newTabResponse(
   url: string,
@@ -71,11 +73,12 @@ export async function newTabResponse(
   dark = false,
   nativeGlass = false,
   icon?: (url: string) => string | null,
+  token = '',
 ): Promise<Response> {
   const parsed = new URL(url);
   const headers = {
     'Content-Security-Policy':
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action https: http:; object-src 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'self' https: http:; object-src 'none'; frame-ancestors 'none'",
     'Cache-Control': 'no-store',
   };
   if (
@@ -90,7 +93,7 @@ export async function newTabResponse(
     return new Response(
       parsed.hostname === 'settings'
         ? '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Settings</title><link rel="stylesheet" href="/newtab.css"></head><body><main><h1>Settings</h1><p>Your preferences are open in the browser panel.</p></main></body></html>'
-        : newTabHTML(bookmarks, settings, icon),
+        : newTabHTML(bookmarks, settings, icon, token),
       {
         headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
       },

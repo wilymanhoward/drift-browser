@@ -309,8 +309,8 @@ function CommandBar({
     })),
   ];
   // Text only: with an image chip the bar stays a Lens search.
-  const claude = image ? null : claudeURL(query);
-  const prefix = image ? 0 : claudePrefix(query);
+  const claude = claudeURL(query);
+  const prefix = claudePrefix(query);
   // The colored copy behind the input follows it when long text scrolls.
   const syncMirror = () => {
     if (mirror.current && input.current)
@@ -321,7 +321,10 @@ function CommandBar({
   const run = async (entry?: SearchEntry) => {
     setError(null);
     try {
-      if (image && !entry) {
+      if (image && claude && !entry) {
+        await window.drift.claude(image.bytes, query);
+        setImage(null);
+      } else if (image && !entry) {
         await window.drift.lens(image.bytes, query);
         setImage(null);
       } else if (entry?.kind === 'command') {
@@ -454,11 +457,13 @@ function CommandBar({
         </button>
       </form>
       <p className="command-hint">
-        {image
-          ? 'Enter to search this image with Google Lens. Backspace removes it.'
-          : claude
-            ? 'Enter to ask Claude on claude.ai.'
-            : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
+        {image && claude
+          ? 'Enter to ask Claude about this image.'
+          : image
+            ? 'Enter to search this image with Google Lens. Backspace removes it.'
+            : claude
+              ? 'Enter to ask Claude on claude.ai.'
+              : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
       </p>
       {error && (
         <p role="alert" className="error">

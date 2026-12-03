@@ -39,7 +39,7 @@ function setImage(file: File | null, preview = '') {
 
 // Colors a leading "/claude"; with an image the box is a Lens search instead.
 function paint() {
-  const length = image ? 0 : claudePrefix(query.value);
+  const length = claudePrefix(query.value);
   field.classList.toggle('claude', length > 0);
   if (!length) return mirror.replaceChildren();
   const mark = document.createElement('mark');
@@ -78,11 +78,24 @@ search.addEventListener('submit', (event) => {
   event.preventDefault();
   error.textContent = '';
   if (image) {
-    // A plain multipart form post, as lens.google.com's own upload form does.
+    // With "/claude", the image goes to Drift, which opens claude.ai and
+    // sends both; otherwise a plain multipart form post, as
+    // lens.google.com's own upload form does.
+    const claude = claudeURL(query.value) !== null;
     const upload = document.createElement('form');
     upload.method = 'post';
     upload.enctype = 'multipart/form-data';
-    upload.action = lensURL(query.value);
+    upload.action = claude ? 'drift://newtab/claude' : lensURL(query.value);
+    if (claude)
+      for (const [name, value] of [
+        ['q', query.value],
+        ['token', document.documentElement.dataset.token ?? ''],
+      ]) {
+        const input = document.createElement('input');
+        input.name = name;
+        input.value = value;
+        upload.append(input);
+      }
     upload.style.display = 'none';
     const field = document.createElement('input');
     field.type = 'file';

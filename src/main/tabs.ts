@@ -786,7 +786,14 @@ export class TabManager {
         event.preventDefault();
         void this.openOverlay('bookmarks');
         // App links go on to Chromium, which asks the user before opening the app.
-      } else if (!isPageURL(url) && !isAppURL(url)) event.preventDefault();
+      } else if (
+        !isPageURL(url) &&
+        !isAppURL(url) &&
+        // The new tab box posts a pasted image for /claude here; the
+        // drift: protocol handler checks the post.
+        !(page.getURL() === NEW_TAB_URL && url === `${NEW_TAB_URL}claude`)
+      )
+        event.preventDefault();
     });
     on('will-redirect', (event, url) => {
       if (
@@ -1256,11 +1263,12 @@ export class TabManager {
   }
   // Opens claude.ai for "/claude <prompt>" typed into Drift and sends the
   // prompt there; false for anything else.
-  askClaude(input: string) {
+  askClaude(input: string, image?: Uint8Array) {
     const url = claudeURL(input);
     if (!url) return false;
-    const prompt = claudePrompt(url);
-    if (prompt) sendClaudePrompt(this.active.view.webContents, prompt);
+    const prompt = claudePrompt(url) ?? '';
+    if (prompt || image)
+      sendClaudePrompt(this.active.view.webContents, prompt, image);
     void this.navigate(url);
     return true;
   }
