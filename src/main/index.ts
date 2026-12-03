@@ -777,6 +777,8 @@ async function createWindow(
     win.webContents.startDrag({ file, icon: await app.getFileIcon(file) });
   });
   handle('drift:navigate', 1, (input) => {
+    if (typeof input === 'string' && tabs.askClaude(input))
+      return tabs.closeOverlay();
     const url = resolveInput(input, searchTemplate(settings.value));
     tabs.closeOverlay();
     return tabs.navigate(url);

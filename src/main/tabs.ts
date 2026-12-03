@@ -47,7 +47,9 @@ import {
   navigationURL,
   NEW_TAB_URL,
   SETTINGS_URL,
+  claudeURL,
 } from '../shared/navigation';
+import { claudePrompt, sendClaudePrompt } from './claude-send';
 
 // Image types a favicon may come in, told apart by their first bytes, since
 // many servers send icons as application/octet-stream, text/plain or untyped.
@@ -764,6 +766,16 @@ export class TabManager {
         event.preventDefault();
         return;
       }
+      // The new tab box asks Claude through Drift, so only what was typed
+      // there after /claude is sent automatically.
+      const asked =
+        page.getURL() === NEW_TAB_URL &&
+        url.startsWith(`${NEW_TAB_URL}?claude=`);
+      if (asked) {
+        event.preventDefault();
+        this.askClaude(new URL(url).searchParams.get('claude') ?? '');
+        return;
+      }
       if (page.getURL() === NEW_TAB_URL && url === `${NEW_TAB_URL}?settings`) {
         event.preventDefault();
         void this.openSettings();
@@ -1241,6 +1253,16 @@ export class TabManager {
         ]).popup({ window: this.win });
         break;
     }
+  }
+  // Opens claude.ai for "/claude <prompt>" typed into Drift and sends the
+  // prompt there; false for anything else.
+  askClaude(input: string) {
+    const url = claudeURL(input);
+    if (!url) return false;
+    const prompt = claudePrompt(url);
+    if (prompt) sendClaudePrompt(this.active.view.webContents, prompt);
+    void this.navigate(url);
+    return true;
   }
   async navigate(input: unknown) {
     const url = navigationURL(input);

@@ -334,8 +334,11 @@ function CommandBar({
         await window.drift.tab({ type: 'select', id: entry.id });
         await window.drift.closeOverlay();
       } else {
-        const target = entry?.url ?? claude ?? query;
-        resolveInput(target, searchTemplate(state.settings));
+        const target = entry?.url ?? query;
+        resolveInput(
+          entry?.url ?? claude ?? query,
+          searchTemplate(state.settings),
+        );
         await window.drift.navigate(target);
       }
     } catch {
