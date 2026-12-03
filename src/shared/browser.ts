@@ -175,6 +175,7 @@ export interface DriftAPI {
   ): Promise<import('./default-browser').DefaultBrowserStatus>;
   getState(): Promise<BrowserState>;
   navigate(url: string): Promise<void>;
+  lens(image: Uint8Array, text: string): Promise<void>;
   action(action: BrowserAction): Promise<void>;
   tab(command: TabCommand): Promise<void>;
   sidebar(update: SidebarUpdate): Promise<void>;
