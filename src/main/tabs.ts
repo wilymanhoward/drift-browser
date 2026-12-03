@@ -554,6 +554,7 @@ export class TabManager {
     history?: ClosedTab,
     deferred = false,
     previewSourceId?: string,
+    load?: Electron.LoadURLOptions,
   ): Tab {
     const target = navigationURL(url);
     const view = new WebContentsView({
@@ -619,7 +620,7 @@ export class TabManager {
           entries: history.history,
           index: history.historyIndex,
         })
-      : page.loadURL(target);
+      : page.loadURL(target, load);
     void loading.catch((cause) => {
       if (
         !page.isDestroyed() &&

@@ -225,10 +225,16 @@ function CommandBar({
   const [query, setQuery] = useState(event.query);
   const [selected, setSelected] = useState(-1);
   const [error, setError] = useState<string | null>(null);
+  // Held in memory only; sent to Google Lens on Enter, never on paste.
+  const [image, setImage] = useState<{
+    bytes: Uint8Array;
+    preview: string;
+  } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setQuery(event.query);
     setSelected(-1);
+    setImage(null);
     requestAnimationFrame(() => {
       input.current?.focus();
       input.current?.select();
@@ -297,11 +303,14 @@ function CommandBar({
       url: '',
     })),
   ];
-  const results = searchEntries(entries, query);
+  const results = image ? [] : searchEntries(entries, query);
   const run = async (entry?: SearchEntry) => {
     setError(null);
     try {
-      if (entry?.kind === 'command') {
+      if (image && !entry) {
+        await window.drift.lens(image.bytes, query);
+        setImage(null);
+      } else if (entry?.kind === 'command') {
         const command = commands.find((item) => item.id === entry.id)!;
         await window.drift.closeOverlay();
         if (command.action === 'pin')
@@ -315,7 +324,11 @@ function CommandBar({
         await window.drift.navigate(entry?.url ?? query);
       }
     } catch {
-      setError('Enter a valid address or search term.');
+      setError(
+        image
+          ? 'Google Lens could not take this image. Try a PNG or JPEG under 20 MB.'
+          : 'Enter a valid address or search term.',
+      );
     }
   };
   return (
@@ -328,6 +341,21 @@ function CommandBar({
         }}
       >
         <Search size={20} />
+        {image && (
+          <span className="command-image">
+            <img src={image.preview} alt="Pasted image" />
+            <button
+              type="button"
+              aria-label="Remove image"
+              onClick={() => {
+                setImage(null);
+                input.current?.focus();
+              }}
+            >
+              <X size={12} />
+            </button>
+          </span>
+        )}
         <input
           ref={input}
           role="combobox"
@@ -338,7 +366,11 @@ function CommandBar({
             selected >= 0 ? `result-${selected}` : undefined
           }
           value={query}
-          placeholder="Search or enter an address"
+          placeholder={
+            image
+              ? 'Add words to your image search'
+              : 'Search or enter an address'
+          }
           autoComplete="off"
           spellCheck={false}
           onChange={(event) => {
@@ -346,7 +378,33 @@ function CommandBar({
             setSelected(-1);
             setError(null);
           }}
+          onPaste={(event) => {
+            // Text pastes as before; only a clipboard holding just an image
+            // becomes the chip.
+            const data = event.clipboardData;
+            const file = [...data.files].find((f) =>
+              f.type.startsWith('image/'),
+            );
+            if (!file || data.getData('text/plain')) return;
+            event.preventDefault();
+            if (file.size > 20 * 1024 * 1024) {
+              setError('That image is larger than 20 MB.');
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = () =>
+              void file.arrayBuffer().then((buffer) => {
+                setImage({
+                  bytes: new Uint8Array(buffer),
+                  preview: reader.result as string,
+                });
+                setSelected(-1);
+                setError(null);
+              });
+            reader.readAsDataURL(file);
+          }}
           onKeyDown={(event) => {
+            if (event.key === 'Backspace' && image && !query) setImage(null);
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               setSelected((current) =>
@@ -366,8 +424,9 @@ function CommandBar({
         </button>
       </form>
       <p className="command-hint">
-        Enter to browse or search {state.settings.searchEngine}. Use ↓ to choose
-        a match.
+        {image
+          ? 'Enter to search this image with Google Lens. Backspace removes it.'
+          : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
       </p>
       {error && (
         <p role="alert" className="error">
@@ -401,7 +460,9 @@ function CommandBar({
         ))}
         {results.length === 0 && (
           <p className="empty-state">
-            No saved matches. Press Enter to browse or search.
+            {image
+              ? 'Add words to narrow the search, or press Enter.'
+              : 'No saved matches. Press Enter to browse or search.'}
           </p>
         )}
       </div>

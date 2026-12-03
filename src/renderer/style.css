@@ -871,6 +871,33 @@ aside.collapsed footer > button:last-child {
   font-size: 17px;
   letter-spacing: -0.01em;
 }
+.command-image {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+}
+.command-image img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.command-image button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  min-height: 0;
+  background: var(--text);
+  color: var(--surface);
+}
+.command-input .command-image svg {
+  color: inherit;
+}
 .command-input input:focus-visible {
   outline: none;
 }

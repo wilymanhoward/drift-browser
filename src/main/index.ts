@@ -60,6 +60,7 @@ import { startAutoUpdates, updateCommand } from './updates';
 import { passwords } from './passwords';
 import { parsePasswordCommand } from '../shared/passwords';
 import { logExit, startExitLog } from './exit-log';
+import { lensUpload } from './lens';
 
 app.setName('Drift');
 app.enableSandbox();
@@ -776,6 +777,12 @@ async function createWindow(
     return tabs.navigate(url);
   });
   handle('drift:close-overlay', 0, () => tabs.closeOverlay());
+  // The image reaches Google only here, when the user presses Enter.
+  handle('drift:lens', 2, (image, text) => {
+    const { url, options } = lensUpload(image, text);
+    tabs.closeOverlay();
+    tabs.create(url, undefined, true, undefined, false, undefined, options);
+  });
   handle('drift:library', 0, () => library.data);
   handle('drift:bookmark', 1, (input) => {
     library.bookmark(parseBookmark(input));
