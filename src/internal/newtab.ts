@@ -1,4 +1,4 @@
-import { resolveInput } from '../shared/navigation';
+import { claudePrefix, claudeURL, resolveInput } from '../shared/navigation';
 import { MAX_LENS_IMAGE, lensURL } from '../shared/lens';
 import './newtab.css';
 
@@ -13,6 +13,8 @@ const search = document.getElementById('search') as HTMLFormElement;
 const query = document.getElementById('query') as HTMLInputElement;
 const error = document.getElementById('error')!;
 const placeholder = query.placeholder;
+const field = query.parentElement!;
+const mirror = field.querySelector('.query-mirror')!;
 // Held in this page only; posted to Google Lens on Enter, never on paste.
 let image: File | null = null;
 
@@ -21,6 +23,7 @@ function setImage(file: File | null, preview = '') {
   search.querySelector('.attachments')?.remove();
   search.classList.toggle('has-image', Boolean(file));
   query.placeholder = file ? 'Add words to your image search' : placeholder;
+  paint();
   if (!file) return;
   const card = document.createElement('div');
   card.className = 'attachments';
@@ -33,6 +36,19 @@ function setImage(file: File | null, preview = '') {
   });
   search.prepend(card);
 }
+
+// Colors a leading "/claude"; with an image the box is a Lens search instead.
+function paint() {
+  const length = image ? 0 : claudePrefix(query.value);
+  field.classList.toggle('claude', length > 0);
+  if (!length) return mirror.replaceChildren();
+  const mark = document.createElement('mark');
+  mark.textContent = query.value.slice(0, length);
+  mirror.replaceChildren(mark, query.value.slice(length));
+  mirror.scrollLeft = query.scrollLeft;
+}
+for (const type of ['input', 'select', 'scroll', 'keyup'])
+  query.addEventListener(type, paint);
 
 query.addEventListener('paste', (event) => {
   // Text pastes as before; only a clipboard holding just an image becomes
@@ -80,8 +96,12 @@ search.addEventListener('submit', (event) => {
     return;
   }
   try {
+    // "/claude <prompt>" opens a Claude chat, as in the command bar.
     window.location.assign(
-      resolveInput(query.value, document.documentElement.dataset.search),
+      resolveInput(
+        claudeURL(query.value) ?? query.value,
+        document.documentElement.dataset.search,
+      ),
     );
   } catch {
     error.textContent = 'Enter a valid address or search term.';

@@ -112,6 +112,12 @@ export function claudeURL(input: string): string | null {
     : 'https://claude.ai/new';
 }
 
+// How much of the input is a leading `/claude`, so the search boxes can color
+// it; 0 when there is none.
+export function claudePrefix(input: string): number {
+  return /^\s*\/claude(?=\s|$)/i.exec(input)?.[0].length ?? 0;
+}
+
 export function isWebURL(value: string): boolean {
   try {
     navigationURL(value);
