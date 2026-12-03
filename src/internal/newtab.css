@@ -197,6 +197,50 @@ form:has(input:not(:placeholder-shown)) button {
   background: var(--accent);
   color: var(--accent-text);
 }
+/* A pasted image sits above the text, as a preview card. */
+form.has-image {
+  flex-wrap: wrap;
+  height: auto;
+  padding: 12px 9px 9px 14px;
+  row-gap: 8px;
+}
+form.has-image > svg {
+  margin-left: 6px;
+}
+form.has-image input {
+  height: 40px;
+}
+.attachments {
+  display: flex;
+  flex-basis: 100%;
+}
+.attachment {
+  position: relative;
+  display: block;
+}
+.attachment img {
+  display: block;
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--glass-edge);
+}
+#search .attachment button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #000000b3;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+}
+#search .attachment button:hover {
+  background: #000;
+}
 #error {
   margin-top: -14px;
   text-align: center;

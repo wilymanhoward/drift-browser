@@ -342,19 +342,21 @@ function CommandBar({
       >
         <Search size={20} />
         {image && (
-          <span className="command-image">
-            <img src={image.preview} alt="Pasted image" />
-            <button
-              type="button"
-              aria-label="Remove image"
-              onClick={() => {
-                setImage(null);
-                input.current?.focus();
-              }}
-            >
-              <X size={12} />
-            </button>
-          </span>
+          <div className="command-attachments">
+            <span className="command-image">
+              <img src={image.preview} alt="Pasted image" />
+              <button
+                type="button"
+                aria-label="Remove image"
+                onClick={() => {
+                  setImage(null);
+                  input.current?.focus();
+                }}
+              >
+                <X size={14} />
+              </button>
+            </span>
+          </div>
         )}
         <input
           ref={input}

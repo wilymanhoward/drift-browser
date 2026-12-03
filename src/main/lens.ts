@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { MAX_LENS_IMAGE, lensURL } from '../shared/lens';
 
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_TEXT = 2048;
 
 // The type comes from the bytes, not from what the renderer says.
@@ -18,25 +18,16 @@ function imageType(bytes: Uint8Array): string | null {
   return null;
 }
 
-// One navigation to Lens's upload form, as Chrome's "Search with Google Lens"
-// sends it; Lens answers with a 303 to the results page. `q` makes it a
-// multisearch (image plus words).
+// One navigation that posts the image to Lens.
 export function lensUpload(image: unknown, text: unknown) {
   if (!(image instanceof Uint8Array) || image.byteLength === 0)
     throw new Error('Paste an image to search.');
-  if (image.byteLength > MAX_IMAGE_BYTES)
+  if (image.byteLength > MAX_LENS_IMAGE)
     throw new Error('That image is larger than 20 MB.');
   const type = imageType(image);
   if (!type) throw new Error('That file is not an image Lens can read.');
   if (typeof text !== 'string' || text.length > MAX_TEXT)
     throw new Error('Invalid search text.');
-  const params = new URLSearchParams({
-    ep: 'ccm',
-    re: 'dcsp',
-    s: '4',
-    st: String(Date.now()),
-  });
-  if (text.trim()) params.set('q', text.trim());
   const boundary = `----DriftLens${randomUUID()}`;
   const body = Buffer.concat([
     Buffer.from(
@@ -46,7 +37,7 @@ export function lensUpload(image: unknown, text: unknown) {
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
   return {
-    url: `https://lens.google.com/v3/upload?${params}`,
+    url: lensURL(text),
     options: {
       postData: [{ type: 'rawData' as const, bytes: body }],
       extraHeaders: `Content-Type: multipart/form-data; boundary=${boundary}`,
