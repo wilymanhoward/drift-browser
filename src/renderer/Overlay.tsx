@@ -19,6 +19,7 @@ import type {
   OverlayEvent,
 } from '../shared/browser';
 import {
+  claudePrefix,
   claudeURL,
   isWebURL,
   NEW_TAB_URL,
@@ -232,6 +233,7 @@ function CommandBar({
     preview: string;
   } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const mirror = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     setQuery(event.query);
     setSelected(-1);
@@ -308,6 +310,13 @@ function CommandBar({
   ];
   // Text only: with an image chip the bar stays a Lens search.
   const claude = image ? null : claudeURL(query);
+  const prefix = image ? 0 : claudePrefix(query);
+  // The colored copy behind the input follows it when long text scrolls.
+  const syncMirror = () => {
+    if (mirror.current && input.current)
+      mirror.current.scrollLeft = input.current.scrollLeft;
+  };
+  useEffect(syncMirror);
   const results = image || claude ? [] : searchEntries(entries, query);
   const run = async (entry?: SearchEntry) => {
     setError(null);
@@ -364,69 +373,79 @@ function CommandBar({
             </span>
           </div>
         )}
-        <input
-          ref={input}
-          role="combobox"
-          aria-label="Web address"
-          aria-expanded={results.length > 0 || !!claude}
-          aria-controls="command-results"
-          aria-activedescendant={
-            selected >= 0 ? `result-${selected}` : undefined
-          }
-          value={query}
-          placeholder={
-            image
-              ? 'Add words to your image search'
-              : 'Search or enter an address'
-          }
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setSelected(-1);
-            setError(null);
-          }}
-          onPaste={(event) => {
-            // Text pastes as before; only a clipboard holding just an image
-            // becomes the chip.
-            const data = event.clipboardData;
-            const file = [...data.files].find((f) =>
-              f.type.startsWith('image/'),
-            );
-            if (!file || data.getData('text/plain')) return;
-            event.preventDefault();
-            if (file.size > 20 * 1024 * 1024) {
-              setError('That image is larger than 20 MB.');
-              return;
+        <span className={`query-field${prefix ? ' claude' : ''}`}>
+          {prefix > 0 && (
+            <span className="query-mirror" aria-hidden="true" ref={mirror}>
+              <mark>{query.slice(0, prefix)}</mark>
+              {query.slice(prefix)}
+            </span>
+          )}
+          <input
+            ref={input}
+            onScroll={syncMirror}
+            onSelect={syncMirror}
+            role="combobox"
+            aria-label="Web address"
+            aria-expanded={results.length > 0 || !!claude}
+            aria-controls="command-results"
+            aria-activedescendant={
+              selected >= 0 ? `result-${selected}` : undefined
             }
-            const reader = new FileReader();
-            reader.onload = () =>
-              void file.arrayBuffer().then((buffer) => {
-                setImage({
-                  bytes: new Uint8Array(buffer),
-                  preview: reader.result as string,
-                });
-                setSelected(-1);
-                setError(null);
-              });
-            reader.readAsDataURL(file);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Backspace' && image && !query) setImage(null);
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              setSelected((current) =>
-                Math.max(
-                  -1,
-                  Math.min(
-                    results.length - 1,
-                    current + (event.key === 'ArrowDown' ? 1 : -1),
-                  ),
-                ),
+            value={query}
+            placeholder={
+              image
+                ? 'Add words to your image search'
+                : 'Search or enter an address'
+            }
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelected(-1);
+              setError(null);
+            }}
+            onPaste={(event) => {
+              // Text pastes as before; only a clipboard holding just an image
+              // becomes the chip.
+              const data = event.clipboardData;
+              const file = [...data.files].find((f) =>
+                f.type.startsWith('image/'),
               );
-            }
-          }}
-        />
+              if (!file || data.getData('text/plain')) return;
+              event.preventDefault();
+              if (file.size > 20 * 1024 * 1024) {
+                setError('That image is larger than 20 MB.');
+                return;
+              }
+              const reader = new FileReader();
+              reader.onload = () =>
+                void file.arrayBuffer().then((buffer) => {
+                  setImage({
+                    bytes: new Uint8Array(buffer),
+                    preview: reader.result as string,
+                  });
+                  setSelected(-1);
+                  setError(null);
+                });
+              reader.readAsDataURL(file);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Backspace' && image && !query) setImage(null);
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                setSelected((current) =>
+                  Math.max(
+                    -1,
+                    Math.min(
+                      results.length - 1,
+                      current + (event.key === 'ArrowDown' ? 1 : -1),
+                    ),
+                  ),
+                );
+              }
+            }}
+          />
+        </span>
         <button type="submit" aria-label="Navigate or search">
           <ArrowUpRight size={18} />
         </button>
