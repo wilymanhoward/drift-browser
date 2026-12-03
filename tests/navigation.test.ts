@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWebURL, navigationURL } from '../src/shared/navigation';
+import { claudeURL, isWebURL, navigationURL } from '../src/shared/navigation';
 
 describe('navigation trust boundary', () => {
   it('normalizes domains and preserves web addresses', () => {
@@ -88,5 +88,29 @@ describe('local PDF files', () => {
     expect(
       externalLink(['Drift.exe', '--', String.raw`D:\Docs\x.exe`]),
     ).toBeUndefined();
+  });
+});
+
+describe('/claude command', () => {
+  it('turns the prompt into an encoded claude.ai link and ignores other input', () => {
+    expect(claudeURL('/claude hello world')).toBe(
+      'https://claude.ai/new?q=hello%20world',
+    );
+    expect(claudeURL('/Claude a&b=c?')).toBe(
+      'https://claude.ai/new?q=a%26b%3Dc%3F',
+    );
+    expect(claudeURL('/claude')).toBe('https://claude.ai/new');
+    expect(claudeURL('/claudex hi')).toBeNull();
+    expect(claudeURL('claude hi')).toBeNull();
+    expect(claudeURL('example.com')).toBeNull();
+  });
+
+  it('caps long prompts on whole characters', () => {
+    for (const text of ['a'.repeat(50000), '😀'.repeat(5000)]) {
+      const url = claudeURL(`/claude ${text}`)!;
+      expect(url.length).toBeLessThan(8192);
+      const q = new URL(url).searchParams.get('q')!;
+      expect(text.startsWith(q)).toBe(true);
+    }
   });
 });

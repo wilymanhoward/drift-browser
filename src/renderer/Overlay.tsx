@@ -19,6 +19,7 @@ import type {
   OverlayEvent,
 } from '../shared/browser';
 import {
+  claudeURL,
   isWebURL,
   NEW_TAB_URL,
   SETTINGS_URL,
@@ -305,7 +306,9 @@ function CommandBar({
       url: '',
     })),
   ];
-  const results = image ? [] : searchEntries(entries, query);
+  // Text only: with an image chip the bar stays a Lens search.
+  const claude = image ? null : claudeURL(query);
+  const results = image || claude ? [] : searchEntries(entries, query);
   const run = async (entry?: SearchEntry) => {
     setError(null);
     try {
@@ -322,8 +325,9 @@ function CommandBar({
         await window.drift.tab({ type: 'select', id: entry.id });
         await window.drift.closeOverlay();
       } else {
-        resolveInput(entry?.url ?? query, searchTemplate(state.settings));
-        await window.drift.navigate(entry?.url ?? query);
+        const target = entry?.url ?? claude ?? query;
+        resolveInput(target, searchTemplate(state.settings));
+        await window.drift.navigate(target);
       }
     } catch {
       setError(
@@ -364,7 +368,7 @@ function CommandBar({
           ref={input}
           role="combobox"
           aria-label="Web address"
-          aria-expanded={results.length > 0}
+          aria-expanded={results.length > 0 || !!claude}
           aria-controls="command-results"
           aria-activedescendant={
             selected >= 0 ? `result-${selected}` : undefined
@@ -430,7 +434,9 @@ function CommandBar({
       <p className="command-hint">
         {image
           ? 'Enter to search this image with Google Lens. Backspace removes it.'
-          : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
+          : claude
+            ? 'Enter to ask Claude on claude.ai.'
+            : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
       </p>
       {error && (
         <p role="alert" className="error">
@@ -462,7 +468,23 @@ function CommandBar({
             <span className="result-kind">{entry.kind}</span>
           </button>
         ))}
-        {results.length === 0 && (
+        {claude && (
+          <button
+            role="option"
+            aria-selected={false}
+            className="command-result"
+            onClick={() => void run()}
+          >
+            <span className="result-copy">
+              <strong>Ask Claude</strong>
+              <small>
+                {query.trim().replace(/^\/claude\s*/i, '') || 'claude.ai'}
+              </small>
+            </span>
+            <span className="result-kind">claude</span>
+          </button>
+        )}
+        {results.length === 0 && !claude && (
           <p className="empty-state">
             {image
               ? 'Add words to narrow the search, or press Enter.'
