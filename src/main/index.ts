@@ -90,6 +90,14 @@ app.commandLine.appendSwitch(
     .filter(Boolean)
     .join(','),
 );
+// Electron has no FedCM prompt, so "Sign in with Google" buttons that use it
+// do nothing. Without FedCM, Google's buttons open its sign-in pop-up instead.
+app.commandLine.appendSwitch(
+  'disable-blink-features',
+  [app.commandLine.getSwitchValue('disable-blink-features'), 'FedCm']
+    .filter(Boolean)
+    .join(','),
+);
 protocol.registerSchemesAsPrivileged([
   { scheme: 'drift', privileges: { standard: true, secure: true } },
 ]);

@@ -102,6 +102,11 @@ test('blocks pop-ups without a click, names the site, and flags full screen', as
     await expect
       .poll(() => inView(app, `${origin}/home`, 'document.title'))
       .toBe('Home');
+    // No FedCM, which Electron can't show, so "Sign in with Google" buttons
+    // fall back to Google's pop-up instead of doing nothing.
+    expect(
+      await inView(app, `${origin}/home`, `'IdentityCredential' in window`),
+    ).toBe(false);
     await click(app, `${origin}/home`, '#popup');
     await expect
       .poll(() =>
