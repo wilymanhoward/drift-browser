@@ -871,29 +871,47 @@ aside.collapsed footer > button:last-child {
   font-size: 17px;
   letter-spacing: -0.01em;
 }
+/* A pasted image sits above the text, as a preview card. */
+.command-input:has(.command-attachments) {
+  flex-wrap: wrap;
+  height: auto;
+  padding: 12px 14px 8px;
+  row-gap: 8px;
+}
+.command-input:has(.command-attachments) input {
+  flex: 1 1 0;
+  height: 32px;
+}
+.command-attachments {
+  order: -1;
+  display: flex;
+  flex-basis: 100%;
+}
 .command-image {
   position: relative;
-  flex-shrink: 0;
-  display: flex;
+  display: block;
 }
 .command-image img {
-  width: 32px;
-  height: 32px;
+  display: block;
+  width: 120px;
+  height: 120px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--hairline);
 }
 .command-image button {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
   min-height: 0;
-  background: var(--text);
-  color: var(--surface);
+  border-radius: 50%;
+  background: #000000b3;
+  color: #fff;
+}
+.command-image button:hover {
+  background: #000;
 }
 .command-input .command-image svg {
   color: inherit;
