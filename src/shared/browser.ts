@@ -178,6 +178,8 @@ export interface DriftAPI {
   getState(): Promise<BrowserState>;
   navigate(url: string): Promise<void>;
   lens(image: Uint8Array, text: string): Promise<void>;
+  // A pasted image with "/claude <prompt>": opens claude.ai and sends both.
+  claude(image: Uint8Array, text: string): Promise<void>;
   action(action: BrowserAction): Promise<void>;
   tab(command: TabCommand): Promise<void>;
   sidebar(update: SidebarUpdate): Promise<void>;

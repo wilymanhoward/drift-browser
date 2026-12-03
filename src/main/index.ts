@@ -60,7 +60,7 @@ import { startAutoUpdates, updateCommand } from './updates';
 import { passwords } from './passwords';
 import { parsePasswordCommand } from '../shared/passwords';
 import { logExit, startExitLog } from './exit-log';
-import { lensUpload } from './lens';
+import { checkImage, lensUpload } from './lens';
 
 app.setName('Drift');
 app.enableSandbox();
@@ -335,10 +335,37 @@ async function loadProfile(partition: string, privateWindow: boolean) {
         file: () => downloads.file(done.id),
       }),
   );
+  const claudeToken = randomUUID();
   if (pageSession.protocol.isProtocolHandled('drift'))
     pageSession.protocol.unhandle('drift');
-  pageSession.protocol.handle('drift', (request) =>
-    newTabResponse(
+  pageSession.protocol.handle('drift', async (request) => {
+    // The new tab box posts a pasted image here with "/claude <prompt>".
+    // Only Drift's own new tab page may: protocol handlers see no Origin, so
+    // the post must carry the secret that only that page can read.
+    if (request.method === 'POST' && request.url === 'drift://newtab/claude') {
+      const tabs = focused()?.tabs;
+      try {
+        const form = await request.formData();
+        if (
+          form.get('token') !== claudeToken ||
+          tabs?.active.view.webContents.getURL() !== NEW_TAB_URL
+        )
+          return new Response('Forbidden', { status: 403 });
+        const file = form.get('encoded_image');
+        const { image } = checkImage(
+          file instanceof Blob
+            ? new Uint8Array(await file.arrayBuffer())
+            : null,
+        );
+        const text = form.get('q');
+        if (typeof text === 'string') tabs.askClaude(text, image);
+      } catch {
+        return new Response('Bad request', { status: 400 });
+      }
+      // No content: the page stays while the tab heads to claude.ai.
+      return new Response(null, { status: 204 });
+    }
+    return newTabResponse(
       request.url,
       library.data.bookmarks,
       settings.value,
@@ -348,8 +375,9 @@ async function loadProfile(partition: string, privateWindow: boolean) {
         learnIcons();
         return icons.get(url);
       },
-    ),
-  );
+      claudeToken,
+    );
+  });
   return {
     partition,
     privateWindow,
@@ -785,6 +813,13 @@ async function createWindow(
   });
   handle('drift:close-overlay', 0, () => tabs.closeOverlay());
   // The image reaches Google only here, when the user presses Enter.
+  // A pasted image and "/claude <prompt>" from the command bar.
+  handle('drift:claude', 2, (image, text) => {
+    const { image: bytes } = checkImage(image);
+    if (typeof text !== 'string' || !tabs.askClaude(text, bytes))
+      throw new Error('Type /claude and a question.');
+    tabs.closeOverlay();
+  });
   handle('drift:lens', 2, (image, text) => {
     const { url, options } = lensUpload(image, text);
     tabs.closeOverlay();

@@ -15,6 +15,7 @@ const api: DriftAPI = {
   },
   navigate: (url) => ipcRenderer.invoke('drift:navigate', url),
   lens: (image, text) => ipcRenderer.invoke('drift:lens', image, text),
+  claude: (image, text) => ipcRenderer.invoke('drift:claude', image, text),
   action: (action) => ipcRenderer.invoke('drift:action', action),
   tab: (command) => ipcRenderer.invoke('drift:tab', command),
   sidebar: (update) => ipcRenderer.invoke('drift:sidebar', update),
