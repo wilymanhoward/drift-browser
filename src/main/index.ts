@@ -59,12 +59,15 @@ import { enableGoogleSignIn } from './google-signin';
 import { startAutoUpdates, updateCommand } from './updates';
 import { passwords } from './passwords';
 import { parsePasswordCommand } from '../shared/passwords';
+import { logExit, startExitLog } from './exit-log';
 
 app.setName('Drift');
 app.enableSandbox();
 enableGoogleSignIn();
 const primaryInstance = app.requestSingleInstanceLock();
 if (!primaryInstance) app.quit();
+// A second launch only hands its links to the running Drift.
+else startExitLog();
 app.commandLine.appendSwitch('test-third-party-cookie-phaseout');
 // Big downloads fetch several parts of the file at once, where the server
 // allows it. This helps when a server limits each connection, not when the
@@ -404,6 +407,7 @@ async function tearOff(source: DriftWindow, id: string) {
     // Hand the saved session to the window that now holds the tab.
     const windows = source.profile.windows;
     windows.push(...windows.splice(windows.indexOf(source), 1));
+    logExit('window closed after its last tab moved to another window');
     source.win.close();
     return;
   }
@@ -923,6 +927,7 @@ async function createWindow(
         else win.maximize();
         break;
       case 'close':
+        logExit('window closed from Drift (close button, menu or shortcut)');
         win.close();
         break;
       case 'new-tab':
@@ -1012,7 +1017,23 @@ async function createWindow(
       void privacy.clear().finally(() => win.close());
     }
   });
+  // Windows asks apps to close when it shuts down, restarts, signs out or
+  // updates (Restart Manager).
+  win.on('query-session-end', (event) =>
+    logExit(
+      `Windows asked to close: ${event.reasons.join(', ') || 'shutdown'}`,
+    ),
+  );
+  win.on('session-end', (event) =>
+    logExit(
+      `Windows closed the window: ${event.reasons.join(', ') || 'shutdown'}`,
+    ),
+  );
+  win.webContents.on('render-process-gone', (_event, details) =>
+    logExit(`window interface gone: ${details.reason}`),
+  );
   win.on('closed', () => {
+    logExit(`window closed, ${BrowserWindow.getAllWindows().length} left`);
     ready = false;
     windowHandles.delete(current);
     updateWindowPositions();
@@ -1137,6 +1158,7 @@ if (primaryInstance)
     })
     .catch((error) => {
       console.error(error);
+      logExit(`startup failed: ${error?.stack ?? error}`);
       app.quit();
       process.exitCode = 1;
     });
