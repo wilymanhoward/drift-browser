@@ -1,4 +1,4 @@
-import { Menu, clipboard } from 'electron';
+import { Menu, app, clipboard } from 'electron';
 import type {
   BrowserWindow,
   ContextMenuParams,
@@ -11,6 +11,30 @@ import { isWebURL, SETTINGS_URL } from '../shared/navigation';
 import { listeners } from './listeners';
 import { parseZoom, zoomOrigin } from '../shared/page-tools';
 import type { FindState, FindCommand, PageAction } from '../shared/page-tools';
+import {
+  isTranslated,
+  originalURL,
+  translateLanguage,
+  translateURL,
+} from '../shared/translate';
+// Runs in each frame. Leaves picture-in-picture if it is on, otherwise puts the
+// playing (or largest) video into Chromium's own picture-in-picture window.
+const PIP_SCRIPT = `(async () => {
+  if (document.pictureInPictureElement) {
+    await document.exitPictureInPicture();
+    return 'exit';
+  }
+  const videos = [...document.querySelectorAll('video')].filter(
+    (v) => v.readyState > 0 && v.videoWidth > 0,
+  );
+  if (!videos.length) return 'none';
+  const area = (v) => v.clientWidth * v.clientHeight;
+  const video =
+    videos.find((v) => !v.paused) ?? videos.sort((a, b) => area(b) - area(a))[0];
+  video.disablePictureInPicture = false;
+  await video.requestPictureInPicture();
+  return 'open';
+})()`;
 export class ZoomPreferences {
   values: Record<string, number> = {};
   store: Store<{ zoom: unknown }> | null = null;
@@ -42,6 +66,8 @@ export class PageTools {
     private open: (url: string) => void,
     private changed: () => void,
     private zoom: ZoomPreferences,
+    // A short message over the page, such as "No video on this page".
+    private notify: (text: string) => void = () => {},
   ) {}
   // Returns a cleanup for when the page moves to another window.
   attach(page: WebContents) {
@@ -106,11 +132,26 @@ export class PageTools {
           label: 'Copy',
           click: () => clipboard.writeText(p.selectionText),
         });
+      if (p.mediaType === 'video')
+        items.push({
+          label: 'Picture in picture',
+          click: () => this.action('pip'),
+        });
       if (items.length) items.push({ type: 'separator' });
       const extra = this.extraItems(page, p);
       if (extra.length) items.push(...extra, { type: 'separator' });
       items.push(
         { label: 'Find in page', click: () => this.action('find') },
+        ...(isWebURL(page.getURL())
+          ? [
+              {
+                label: isTranslated(page.getURL())
+                  ? 'Show original page'
+                  : 'Translate page',
+                click: () => this.action('translate'),
+              },
+            ]
+          : []),
         {
           label: 'Print…',
           click: () => page.print({ silent: false }, this.printed),
@@ -166,6 +207,32 @@ export class PageTools {
     this.error = `Print did not complete: ${reason}`;
     this.changed();
   };
+  // Uses Chromium's built-in picture-in-picture window: no extra page or
+  // process is created, the video keeps playing from the tab it came from.
+  private async pictureInPicture(page: WebContents) {
+    try {
+      for (const frame of page.mainFrame.framesInSubtree) {
+        if (frame.isDestroyed()) continue;
+        const result = await frame.executeJavaScript(PIP_SCRIPT, true);
+        if (result !== 'none') return;
+      }
+      this.notify(
+        'There is no video on this page to play in picture in picture.',
+      );
+    } catch {
+      this.notify('This video cannot play in picture in picture.');
+    }
+  }
+  private translate(page: WebContents) {
+    const url = page.getURL();
+    const next = isTranslated(url)
+      ? originalURL(url)
+      : isWebURL(url)
+        ? translateURL(url, translateLanguage(app.getLocale()))
+        : null;
+    if (next) void page.loadURL(next);
+    else this.notify('Only web pages can be translated.');
+  }
   action(action: PageAction) {
     const page = this.active();
     if (page.getURL() === SETTINGS_URL && action !== 'fullscreen') return;
@@ -177,6 +244,8 @@ export class PageTools {
       this.win.webContents.focus();
       this.win.webContents.send('drift:find-focus');
     } else if (action === 'print') page.print({ silent: false }, this.printed);
+    else if (action === 'pip') void this.pictureInPicture(page);
+    else if (action === 'translate') this.translate(page);
     else if (action === 'fullscreen')
       this.win.setFullScreen(!this.win.isFullScreen());
     else {

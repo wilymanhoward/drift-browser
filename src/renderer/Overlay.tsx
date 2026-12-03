@@ -251,6 +251,8 @@ function CommandBar({
     { id: 'settings', title: 'Open settings', action: 'show-settings' },
     { id: 'find', title: 'Find in current page', action: 'find' },
     { id: 'print', title: 'Print current page', action: 'print' },
+    { id: 'pip', title: 'Picture in picture', action: 'pip' },
+    { id: 'translate', title: 'Translate page', action: 'translate' },
     { id: 'zoom-in', title: 'Zoom in', action: 'zoom-in' },
     { id: 'zoom-out', title: 'Zoom out', action: 'zoom-out' },
     { id: 'zoom-reset', title: 'Reset page zoom', action: 'zoom-reset' },

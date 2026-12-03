@@ -17,6 +17,8 @@ export const ACTIONS = [
   'zoom-reset',
   'print',
   'fullscreen',
+  'pip',
+  'translate',
   'back',
   'forward',
   'reload',
