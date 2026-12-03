@@ -96,12 +96,12 @@ search.addEventListener('submit', (event) => {
     return;
   }
   try {
-    // "/claude <prompt>" opens a Claude chat, as in the command bar.
+    // "/claude <prompt>" goes through Drift, which opens a Claude chat and
+    // sends it, as the command bar does.
     window.location.assign(
-      resolveInput(
-        claudeURL(query.value) ?? query.value,
-        document.documentElement.dataset.search,
-      ),
+      claudeURL(query.value)
+        ? `drift://newtab/?claude=${encodeURIComponent(query.value)}`
+        : resolveInput(query.value, document.documentElement.dataset.search),
     );
   } catch {
     error.textContent = 'Enter a valid address or search term.';
