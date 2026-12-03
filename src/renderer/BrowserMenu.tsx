@@ -15,9 +15,12 @@ import {
   Maximize,
   PanelLeft,
   Columns2,
+  PictureInPicture2,
+  Languages,
 } from 'lucide-react';
 import type { BrowserAction, BrowserState } from '../shared/browser';
 import { SETTINGS_URL } from '../shared/navigation';
+import { isTranslated } from '../shared/translate';
 
 export default function BrowserMenu({
   state,
@@ -83,6 +86,12 @@ export default function BrowserMenu({
     ['show-extensions', 'Extensions', Puzzle],
     ['find', 'Find in page', Search, 'find'],
     ['print', 'Print…', Printer, 'print'],
+    ['pip', 'Picture in picture', PictureInPicture2],
+    [
+      'translate',
+      isTranslated(state.url) ? 'Show original page' : 'Translate page',
+      Languages,
+    ],
     ['show-workspaces', 'Workspaces', PanelLeft],
     ['split', 'Split view', Columns2, 'split'],
   ];
@@ -159,6 +168,8 @@ export default function BrowserMenu({
               disabled={
                 (state.url === SETTINGS_URL &&
                   ['find', 'print'].includes(action)) ||
+                (['pip', 'translate'].includes(action) &&
+                  !/^https?:/.test(state.url)) ||
                 (action === 'show-extensions' && !state.extensions) ||
                 (action === 'split' &&
                   !state.split &&

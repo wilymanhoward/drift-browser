@@ -526,6 +526,11 @@ async function createWindow(
       }
     },
     zoom,
+    (text) =>
+      void pageNotice.show({ text }, tabs.active.view.getBounds(), {
+        css: themeCSS(windowSettings(), settings.dark),
+        dark: settings.dark,
+      }),
   );
   if (extensions)
     pageTools.extraItems = (page, params) => extensions.menuItems(page, params);

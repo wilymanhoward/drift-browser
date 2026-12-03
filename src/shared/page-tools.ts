@@ -34,6 +34,8 @@ export const PAGE_ACTIONS = [
   'zoom-reset',
   'print',
   'fullscreen',
+  'pip',
+  'translate',
 ] as const;
 export type PageAction = (typeof PAGE_ACTIONS)[number];
 export function zoomOrigin(url: string) {
