@@ -96,6 +96,22 @@ export function resolveInput(
   return navigationURL(template.replace('{query}', encodeURIComponent(input)));
 }
 
+// `/claude <prompt>` in the command bar opens claude.ai's new-chat link with
+// the prompt filled in; null for anything else.
+export function claudeURL(input: string): string | null {
+  const match = /^\/claude(?:\s+([\s\S]*))?$/i.exec(input.trim());
+  if (!match) return null;
+  // Encoded, it stays well under resolveInput's 8192-character limit; cut on
+  // whole characters so no half surrogate pair reaches encodeURIComponent.
+  let prompt = [...(match[1] ?? '')].slice(0, 6000);
+  while (encodeURIComponent(prompt.join('')).length > 6000)
+    prompt = prompt.slice(0, -100);
+  const q = prompt.join('').trim();
+  return q
+    ? `https://claude.ai/new?q=${encodeURIComponent(q)}`
+    : 'https://claude.ai/new';
+}
+
 export function isWebURL(value: string): boolean {
   try {
     navigationURL(value);
