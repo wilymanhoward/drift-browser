@@ -565,6 +565,8 @@ export class TabManager {
         sandbox: true,
         nodeIntegration: false,
         plugins: true,
+        // Subframes get the cookie preload too (preload/cookies.ts).
+        nodeIntegrationInSubFrames: true,
         partition: this.environment.partition,
         navigateOnDragDrop: false,
         ...(previewSourceId && {
@@ -883,6 +885,7 @@ export class TabManager {
               sandbox: true,
               nodeIntegration: false,
               plugins: true,
+              nodeIntegrationInSubFrames: true,
               navigateOnDragDrop: false,
             },
           },
