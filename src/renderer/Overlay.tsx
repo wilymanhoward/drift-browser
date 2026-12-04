@@ -318,10 +318,15 @@ function CommandBar({
   };
   useEffect(syncMirror);
   const results = image || claude ? [] : searchEntries(entries, query);
-  const run = async (entry?: SearchEntry) => {
+  // On a web page, "/claude" can also take the page along.
+  const pageAsk = !!claude && !image && isWebURL(state.url);
+  const pageSite = pageAsk ? new URL(state.url).host : '';
+  const run = async (entry?: SearchEntry, aboutPage = false) => {
     setError(null);
     try {
-      if (image && claude && !entry) {
+      if (aboutPage) {
+        await window.drift.claudePage(query);
+      } else if (image && claude && !entry) {
         await window.drift.claude(image.bytes, query);
         setImage(null);
       } else if (image && !entry) {
@@ -346,9 +351,11 @@ function CommandBar({
       }
     } catch {
       setError(
-        image
-          ? 'Google Lens could not take this image. Try a PNG or JPEG under 20 MB.'
-          : 'Enter a valid address or search term.',
+        aboutPage
+          ? 'This page could not be read for Claude.'
+          : image
+            ? 'Google Lens could not take this image. Try a PNG or JPEG under 20 MB.'
+            : 'Enter a valid address or search term.',
       );
     }
   };
@@ -358,7 +365,8 @@ function CommandBar({
         className="command-input"
         onSubmit={(event) => {
           event.preventDefault();
-          void run(selected >= 0 ? results[selected] : undefined);
+          if (pageAsk && selected === 0) void run(undefined, true);
+          else void run(selected >= 0 ? results[selected] : undefined);
         }}
       >
         <Search size={20} />
@@ -437,13 +445,17 @@ function CommandBar({
             }}
             onKeyDown={(event) => {
               if (event.key === 'Backspace' && image && !query) setImage(null);
+              if (event.key === 'Enter' && event.shiftKey && pageAsk) {
+                event.preventDefault();
+                void run(undefined, true);
+              }
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 setSelected((current) =>
                   Math.max(
                     -1,
                     Math.min(
-                      results.length - 1,
+                      pageAsk ? 0 : results.length - 1,
                       current + (event.key === 'ArrowDown' ? 1 : -1),
                     ),
                   ),
@@ -461,9 +473,11 @@ function CommandBar({
           ? 'Enter to ask Claude about this image.'
           : image
             ? 'Enter to search this image with Google Lens. Backspace removes it.'
-            : claude
-              ? 'Enter to ask Claude on claude.ai.'
-              : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
+            : pageAsk
+              ? 'Enter to ask Claude on claude.ai. Shift+Enter to ask about this page.'
+              : claude
+                ? 'Enter to ask Claude on claude.ai.'
+                : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
       </p>
       {error && (
         <p role="alert" className="error">
@@ -506,6 +520,25 @@ function CommandBar({
               <strong>Ask Claude</strong>
               <small>
                 {query.trim().replace(/^\/claude\s*/i, '') || 'claude.ai'}
+              </small>
+            </span>
+            <span className="result-kind">claude</span>
+          </button>
+        )}
+        {pageAsk && (
+          <button
+            id="result-0"
+            role="option"
+            aria-selected={selected === 0}
+            className="command-result"
+            onClick={() => void run(undefined, true)}
+          >
+            <span className="result-copy">
+              <strong>Ask Claude about this page</strong>
+              <small>
+                {pageSite} �{' '}
+                {query.trim().replace(/^\/claude\s*/i, '') ||
+                  'Summarize this page'}
               </small>
             </span>
             <span className="result-kind">claude</span>

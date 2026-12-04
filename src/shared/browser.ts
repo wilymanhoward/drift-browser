@@ -53,6 +53,9 @@ export interface TabState {
   favicon: string | null;
   audible: boolean;
   muted: boolean;
+  // Sound the tab has played, for the sidebar's now-playing card; silent
+  // video (previews, muted ads) never counts.
+  media?: 'playing' | 'paused';
   workspaceId: string;
   pinned: boolean;
   unloaded: boolean;
@@ -138,6 +141,7 @@ export type TabCommand =
         | 'close'
         | 'duplicate'
         | 'mute'
+        | 'play-pause'
         | 'close-others'
         | 'menu'
         | 'pin'
@@ -180,6 +184,8 @@ export interface DriftAPI {
   lens(image: Uint8Array, text: string): Promise<void>;
   // A pasted image with "/claude <prompt>": opens claude.ai and sends both.
   claude(image: Uint8Array, text: string): Promise<void>;
+  // "/claude <question>" about the open page, sent along with its text.
+  claudePage(text: string): Promise<void>;
   action(action: BrowserAction): Promise<void>;
   tab(command: TabCommand): Promise<void>;
   sidebar(update: SidebarUpdate): Promise<void>;
@@ -187,6 +193,8 @@ export interface DriftAPI {
   onState(callback: (state: BrowserState) => void): () => void;
   closeOverlay(): Promise<void>;
   getLibrary(): Promise<LibraryData>;
+  // The bookmark saved for this address, without fetching all of history.
+  bookmarkId(url: string): Promise<string | null>;
   bookmark(command: BookmarkCommand): Promise<void>;
   clearHistory(): Promise<void>;
   onOverlay(callback: (overlay: OverlayEvent) => void): () => void;

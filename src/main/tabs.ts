@@ -49,7 +49,7 @@ import {
   SETTINGS_URL,
   claudeURL,
 } from '../shared/navigation';
-import { claudePrompt, sendClaudePrompt } from './claude-send';
+import { claudePrompt, readPage, sendClaudePrompt } from './claude-send';
 
 // Image types a favicon may come in, told apart by their first bytes, since
 // many servers send icons as application/octet-stream, text/plain or untyped.
@@ -104,8 +104,9 @@ function iconDataURL(bytes: Buffer, type: string) {
       ).toDataURL();
     }
   }
-  // Formats nativeImage cannot read (SVG, GIF, WebP) are shown as they came.
-  if (bytes.length > 256 * 1024) return null;
+  // Formats nativeImage cannot read (SVG, GIF, WebP) are shown as they came,
+  // up to the size a saved session keeps: every tab update carries them.
+  if (bytes.length > 12 * 1024) return null;
   return `data:${type};base64,${bytes.toString('base64')}`;
 }
 // An icon a page gives inline, as data:image/...;base64 or percent-encoded.
@@ -646,6 +647,17 @@ export class TabManager {
     let faviconOrigin = tab.state.favicon ? originOf(tab.state.url) : '';
     let faviconRequest = 0;
     const untrack = this.environment.track(page, adopted);
+    // A page can close itself (window.close() after a sign-in); its tab goes too.
+    page.once('destroyed', () => {
+      if (
+        !this.disposed &&
+        !tab.state.unloaded &&
+        // A destroyed page leaves its view empty; a woken tab has a new one.
+        (!tab.view.webContents || tab.view.webContents === page) &&
+        this.tabs.includes(tab)
+      )
+        this.close(tab.state.id);
+    });
     if (tab.previewSourceId) {
       on('dom-ready', () => this.updatePreviewControl(tab));
       on('ipc-message', (event, channel, ...args) => {
@@ -704,6 +716,7 @@ export class TabManager {
         faviconRequest++;
         tab.state.favicon = null;
       }
+      tab.state.media = undefined;
       if (isPageURL(url)) tab.state.url = url;
       this.visited(url, page.getTitle(), true);
       update();
@@ -719,7 +732,13 @@ export class TabManager {
       this.visited(tab.state.url, page.getTitle(), false);
       update();
     });
-    on('audio-state-changed', update);
+    // The now-playing card follows sound itself: element events also fire
+    // for silent previews and muted ads.
+    on('audio-state-changed', () => {
+      if (page.isCurrentlyAudible()) tab.state.media = 'playing';
+      else if (tab.state.media === 'playing') tab.state.media = 'paused';
+      update();
+    });
     on('page-favicon-updated', (_event, urls) => {
       const request = ++faviconRequest;
       const pageURL = page.getURL();
@@ -983,8 +1002,6 @@ export class TabManager {
     const index = this.tabs.findIndex((tab) => tab.state.id === id);
     if (index < 0) throw new Error('Unknown tab.');
     const tab = this.tabs[index];
-    // Closing an Essential removes it, as unpinning does, from every window.
-    this.dropEssential(tab);
     if (this.htmlFullscreen && id === this.activeId) {
       this.htmlFullscreen = false;
       this.win.setFullScreen(false);
@@ -1000,16 +1017,25 @@ export class TabManager {
         pinned: tab.state.pinned,
       },
       index,
-      history: tab.suspended?.history ?? page.navigationHistory.getAllEntries(),
+      // A page that closed itself has no history left to keep.
+      history:
+        tab.suspended?.history ??
+        (!page || page.isDestroyed()
+          ? []
+          : page.navigationHistory.getAllEntries()),
       historyIndex:
-        tab.suspended?.historyIndex ?? page.navigationHistory.getActiveIndex(),
+        tab.suspended?.historyIndex ??
+        (!page || page.isDestroyed()
+          ? 0
+          : page.navigationHistory.getActiveIndex()),
     });
     this.closed = this.closed.slice(-25);
     this.tabs.splice(index, 1);
-    if (page && !page.isDestroyed()) {
-      this.win.contentView.removeChildView(tab.view);
-      page.close();
-    }
+    // Closing an Essential removes it, as unpinning does, from every window.
+    // Only once the tab is gone, or the sync it sets off pins it back.
+    this.dropEssential(tab);
+    if (!this.win.isDestroyed()) this.win.contentView.removeChildView(tab.view);
+    if (page && !page.isDestroyed()) page.close();
     if (this.split?.ids.includes(id)) this.split = null;
     const siblings = this.tabs.filter(
       (t) => t.state.workspaceId === this.workspaceId,
@@ -1162,6 +1188,15 @@ export class TabManager {
       case 'split':
         this.toggleSplit(tab.state.id);
         break;
+      case 'play-pause':
+        if (tab.state.media && !tab.state.unloaded) {
+          const playing = tab.state.media === 'playing';
+          void playPause(tab.view.webContents, playing).catch(() => {});
+          // Shown at once; the page's sound confirms it a moment later.
+          tab.state.media = playing ? 'paused' : 'playing';
+          this.emit();
+        }
+        break;
       case 'mute':
         tab.state.muted = !tab.state.muted;
         if (!tab.state.unloaded)
@@ -1270,6 +1305,23 @@ export class TabManager {
     if (prompt || image)
       sendClaudePrompt(this.active.view.webContents, prompt, image);
     void this.navigate(url);
+    return true;
+  }
+  // "/claude <question>" about the page in the active tab: claude.ai opens in
+  // a new tab, so the page stays, and gets the question with the page's
+  // title, address and text attached. Asks for a summary without a question.
+  async askClaudeAboutPage(input: string) {
+    const page = this.active.view.webContents;
+    const asked = claudeURL(input);
+    if (!asked || this.active.state.unloaded || !isWebURL(page.getURL()))
+      return false;
+    const text = await readPage(page);
+    if (text === null || this.disposed) return false;
+    const url = claudeURL(
+      `/claude ${claudePrompt(asked) || 'Summarize this page.'}`,
+    )!;
+    const tab = this.create(url);
+    sendClaudePrompt(tab.view.webContents, claudePrompt(url)!, undefined, text);
     return true;
   }
   async navigate(input: unknown) {
@@ -1481,9 +1533,16 @@ export class TabManager {
           else this.create();
         }
       } else {
+        // Already there: keep the current tab and split.
+        if (command.id === this.workspaceId) return;
         this.split = null;
         this.workspaceId = command.id;
-        const tab = this.tabs.find((t) => t.state.workspaceId === command.id);
+        // Back to the tab last used in that workspace.
+        const tab = this.tabs
+          .filter(
+            (t) => t.state.workspaceId === command.id && !t.previewSourceId,
+          )
+          .sort((a, b) => b.lastActive - a.lastActive)[0];
         if (tab) this.select(tab.state.id);
         else this.create();
       }
@@ -1663,6 +1722,7 @@ export class TabManager {
       historyIndex: tab.view.webContents.navigationHistory.getActiveIndex(),
     };
     tab.state.unloaded = true;
+    tab.state.media = undefined;
     this.win.contentView.removeChildView(tab.view);
     const pid = tab.view.webContents.getOSProcessId();
     tab.view.webContents.close();
@@ -2000,6 +2060,21 @@ function siteName(url: string) {
     return /^https?:$/.test(parsed.protocol) ? parsed.host : '';
   } catch {
     return '';
+  }
+}
+
+// Pauses every playing video and audio element in the page and its frames,
+// or plays the paused one that had started. Runs as a user gesture so
+// autoplay rules allow it. Elements a page never puts in its document
+// can't be reached.
+async function playPause(page: WebContents, playing: boolean) {
+  if (page.isDestroyed()) return;
+  const code = playing
+    ? `(() => { for (const m of document.querySelectorAll('video, audio')) if (!m.paused) m.pause(); })()`
+    : `(() => { const all = [...document.querySelectorAll('video, audio')].filter((m) => m.paused && m.currentTime > 0); const m = all.find((m) => !m.muted && !m.ended) ?? all.find((m) => !m.muted); if (!m) return false; void m.play().catch(() => {}); return true; })()`;
+  for (const frame of page.mainFrame.framesInSubtree) {
+    const done = await frame.executeJavaScript(code, true).catch(() => false);
+    if (!playing && done === true) return;
   }
 }
 

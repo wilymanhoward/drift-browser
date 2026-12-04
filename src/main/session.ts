@@ -86,6 +86,7 @@ export function parseTabCommand(value: unknown): TabCommand {
       'close',
       'duplicate',
       'mute',
+      'play-pause',
       'close-others',
       'move',
       'menu',
@@ -137,7 +138,6 @@ export function parseSession(value: unknown): SavedSession | null {
     value.version !== 1 ||
     !Array.isArray(value.tabs) ||
     !value.tabs.length ||
-    value.tabs.length > 1000 ||
     typeof value.activeTabId !== 'string' ||
     !record(value.sidebar)
   )
@@ -201,8 +201,15 @@ export function parseSession(value: unknown): SavedSession | null {
     )
     .slice(0, 50)
     .map(({ id, name, color, collapsed }) => ({ id, name, color, collapsed }));
+  // Past 1000 tabs the rest are dropped (the active one kept) rather than
+  // losing the whole session.
+  const kept = value.tabs.slice(0, 1000);
+  const active = value.tabs.find(
+    (tab) => record(tab) && tab.id === value.activeTabId,
+  );
+  if (active && !kept.includes(active)) kept[kept.length - 1] = active;
   const tabs: SavedTab[] = [];
-  for (const tab of value.tabs) {
+  for (const tab of kept) {
     if (
       !record(tab) ||
       typeof tab.id !== 'string' ||

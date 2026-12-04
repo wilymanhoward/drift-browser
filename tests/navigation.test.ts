@@ -69,6 +69,9 @@ describe('local PDF files', () => {
     expect(navigationURL(String.raw`C:\Users\me\My Report.pdf`)).toBe(
       'file:///C:/Users/me/My%20Report.pdf',
     );
+    expect(navigationURL(String.raw`C:\Users\me\Invoice #12 100%?.pdf`)).toBe(
+      'file:///C:/Users/me/Invoice%20%2312%20100%25%3F.pdf',
+    );
     expect(navigationURL('file:///C:/a/b.PDF#page=2')).toBe(
       'file:///C:/a/b.PDF#page=2',
     );
