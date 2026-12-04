@@ -168,6 +168,12 @@ test('tabs retain state, reorder, close/reopen, and survive restart and crash', 
     await expect
       .poll(async () => (await state(chrome)).tabs.map((tab) => tab.id))
       .toEqual([third, first, second]);
+    // The key moves the tab from the order the sidebar shows, so wait for it.
+    await expect(chrome.getByRole('tab')).toHaveText([
+      /Third tab/,
+      /First tab/,
+      /Second tab/,
+    ]);
     await chrome
       .getByRole('tab', { name: 'Third tab', exact: true })
       .press('Alt+ArrowDown');
