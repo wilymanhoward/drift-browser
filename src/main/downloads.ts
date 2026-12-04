@@ -2,6 +2,7 @@ import { shell } from 'electron';
 import type { Session, DownloadItem, WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { DownloadState, DownloadCommand } from '../shared/power';
 
 export class Downloads {
@@ -63,6 +64,11 @@ export class Downloads {
       entry.state.status = status;
       entry.state.done = true;
       entry.path = item.getSavePath();
+      // The name chosen in Save As, and the real size when the server sent none.
+      if (entry.path)
+        entry.state.name = path.basename(entry.path).slice(0, 1024);
+      entry.state.received = item.getReceivedBytes();
+      if (status === 'completed') entry.state.total = entry.state.received;
       update();
       if (status === 'completed') this.onDone(page, { ...entry.state });
     });

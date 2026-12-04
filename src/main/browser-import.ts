@@ -387,19 +387,31 @@ async function firefoxBookmarks(
   try {
     const rows = db
       .prepare(
-        'SELECT b.id,b.parent,b.type,b.title,b.dateAdded,p.url FROM moz_bookmarks b LEFT JOIN moz_places p ON b.fk=p.id WHERE b.type IN (1,2) LIMIT 50000',
+        'SELECT b.id,b.parent,b.type,b.title,b.dateAdded,b.guid,p.url FROM moz_bookmarks b LEFT JOIN moz_places p ON b.fk=p.id WHERE b.type IN (1,2) LIMIT 50000',
       )
       .all();
     const folders = new Map(
       rows.filter((row) => row.type === 2).map((row) => [row.id, row]),
     );
+    // Firefox files each tag as a folder of copies under the tags root.
+    const tags = rows.find((row) => row.guid === 'tagsfolder_____')?.id;
+    const tagged = (row: (typeof rows)[number]) => {
+      const seen = new Set();
+      for (let at = row.parent; folders.has(at) && !seen.has(at);) {
+        if (at === tags) return true;
+        seen.add(at);
+        at = folders.get(at)!.parent;
+      }
+      return false;
+    };
     return rows
       .filter(
         (row) =>
           row.type === 1 &&
           typeof row.url === 'string' &&
           row.url.length <= 8192 &&
-          isWebURL(row.url),
+          isWebURL(row.url) &&
+          !tagged(row),
       )
       .map((row) => {
         const names: string[] = [];

@@ -149,8 +149,8 @@ function saveProfile(profile: Profile) {
   const serialized = JSON.stringify([first, rest]);
   if (serialized === profile.lastSaved) return;
   try {
-    profile.store.set('session', first);
-    profile.store.set('windows', rest);
+    // One write of the file, not one per key.
+    profile.store.set({ session: first, windows: rest });
     profile.lastSaved = serialized;
     if (profile.storageError) {
       profile.storageError = null;
@@ -165,6 +165,8 @@ function saveProfile(profile: Profile) {
 }
 interface DriftWindow {
   win: BrowserWindow;
+  // Set once the window starts closing.
+  closing?: boolean;
   tabs: TabManager;
   profile: Profile;
   publish: () => void;
@@ -224,7 +226,14 @@ async function loadProfile(partition: string, privateWindow: boolean) {
   };
   const windowFor = (page: WebContents) =>
     windows.find((handle) => handle.tabs.owns(page)) ?? windows[0];
-  const library = new BrowserLibrary(publishAll);
+  // The UI only shows the library's save error, so only a change to that
+  // republishes; history visits on every navigation don't.
+  let libraryError: string | null = null;
+  const library = new BrowserLibrary(() => {
+    if (library.error === libraryError) return;
+    libraryError = library.error;
+    publishAll();
+  });
   const settings = new SettingsStore();
   await settings.load(privateWindow);
   // Windows beyond the first only come back when the session is restored.
@@ -538,7 +547,15 @@ async function createWindow(
     zoomPercent: Math.round(tabs.active.view.webContents.getZoomFactor() * 100),
     extensions: extensions?.state ?? null,
   });
+  // A tab change often fires several updates in one go; the UI gets one
+  // with the latest state. Waiting longer (a frame) made drags land on stale
+  // positions.
+  let publishTimer: ReturnType<typeof setTimeout> | null = null;
   const publish = () => {
+    publishTimer ??= setTimeout(publishNow, 0);
+  };
+  const publishNow = () => {
+    publishTimer = null;
     // The hover card goes with dialogs and with the tab it describes.
     if (
       card.tabId &&
@@ -828,17 +845,32 @@ async function createWindow(
       throw new Error('Type /claude and a question.');
     tabs.closeOverlay();
   });
+  // "/claude <question>" about the open page, from the command bar.
+  handle('drift:claude-page', 1, async (text) => {
+    if (typeof text !== 'string' || !(await tabs.askClaudeAboutPage(text)))
+      throw new Error('This page cannot be sent to Claude.');
+    tabs.closeOverlay();
+  });
   handle('drift:lens', 2, (image, text) => {
     const { url, options } = lensUpload(image, text);
     tabs.closeOverlay();
     tabs.create(url, undefined, true, undefined, false, undefined, options);
   });
   handle('drift:library', 0, () => library.data);
+  handle('drift:bookmark-id', 1, (url) =>
+    typeof url === 'string'
+      ? (library.data.bookmarks.find((b) => b.url === url)?.id ?? null)
+      : null,
+  );
   handle('drift:bookmark', 1, (input) => {
     library.bookmark(parseBookmark(input));
     for (const other of profile.windows) other.tabs.refreshNewTabs();
   });
-  handle('drift:clear-history', 0, () => library.clearHistory());
+  // Site icons record visited sites too, so they go with history.
+  handle('drift:clear-history', 0, () => {
+    library.clearHistory();
+    profile.icons.clear();
+  });
   handle('drift:extension', 1, async (input) => {
     if (!extensions) throw new Error('Extensions are off in private windows.');
     const command = parseExtensionCommand(input);
@@ -1046,31 +1078,39 @@ async function createWindow(
   win.on('unmaximize', publish);
   let clearing = false;
   let clearedStore: Profile['store'] = null;
+  const clearOnExit = () => privateWindow || privacy.configuration.clearOnExit;
+  // History, icons, open tabs and per-site zoom; cookies and storage follow
+  // through privacy.clear().
+  const clearBrowsingData = () => {
+    library.clearHistory();
+    library.flush();
+    profile.icons.clear();
+    try {
+      clearedStore = profile.store;
+      profile.store?.delete('session');
+      profile.store?.delete('windows');
+      // Kept off until this window is gone, so its last save cannot undo it.
+      profile.store = null;
+      zoom.values = {};
+      zoom.store?.delete('zoom');
+    } catch (error) {
+      console.error('Could not clear the saved session:', error);
+    }
+  };
   win.on('close', (event) => {
     clearTimeout(timer);
     save();
-    // Shared profile data is flushed and cleared with the profile's last window.
-    if (profile.windows.length > 1) return;
+    current.closing = true;
+    // Shared profile data is flushed and cleared with the profile's last
+    // window. Quitting sends close to every window before any is gone, so
+    // windows already closing don't count.
+    if (profile.windows.some((w) => w !== current && !w.closing)) return;
     library.flush();
     profile.icons.flush();
-    if ((privateWindow || privacy.configuration.clearOnExit) && !clearing) {
+    if (clearOnExit() && !clearing) {
       event.preventDefault();
       clearing = true;
-      library.clearHistory();
-      library.flush();
-      profile.icons.clear();
-      // Open tabs and per-site zoom are browsing data too.
-      try {
-        clearedStore = profile.store;
-        profile.store?.delete('session');
-        profile.store?.delete('windows');
-        // Kept off until this window is gone, so its last save cannot undo it.
-        profile.store = null;
-        zoom.values = {};
-        zoom.store?.delete('zoom');
-      } catch (error) {
-        console.error('Could not clear the saved session:', error);
-      }
+      clearBrowsingData();
       void privacy.clear().finally(() => win.close());
     }
   });
@@ -1081,11 +1121,21 @@ async function createWindow(
       `Windows asked to close: ${event.reasons.join(', ') || 'shutdown'}`,
     ),
   );
-  win.on('session-end', (event) =>
+  // Windows ends the process without a close event, so save (or clear) now.
+  win.on('session-end', (event) => {
     logExit(
       `Windows closed the window: ${event.reasons.join(', ') || 'shutdown'}`,
-    ),
-  );
+    );
+    clearTimeout(timer);
+    save();
+    library.flush();
+    profile.icons.flush();
+    if (clearOnExit() && !clearing) {
+      clearing = true;
+      clearBrowsingData();
+      void privacy.clear();
+    }
+  });
   win.webContents.on('render-process-gone', (_event, details) =>
     logExit(`window interface gone: ${details.reason}`),
   );
@@ -1100,6 +1150,7 @@ async function createWindow(
     if (!quitting) saveProfile(profile);
     if (clearedStore) profile.store = clearedStore;
     for (const entries of routes.values()) entries.delete(chromeId);
+    if (publishTimer) clearTimeout(publishTimer);
     card.dispose();
     nativeTheme.removeListener('updated', systemTheme);
     tabs.dispose();

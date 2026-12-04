@@ -10,9 +10,17 @@ export async function openBrowserTool(chrome: Page, name: string) {
   await expect(chrome.getByRole('dialog', { name, exact: true })).toBeVisible();
 }
 
+// The sidebar is locked collapsed by default, so tests unlock it first.
 export async function pinSidebar(chrome: Page) {
-  await chrome.getByRole('complementary').hover();
-  await chrome.getByLabel('Pin sidebar open', { exact: true }).click();
+  await chrome.evaluate(async () => {
+    const current = await window.drift.getState();
+    await window.drift.settings({ ...current.settings, lockCollapsed: false });
+    await window.drift.sidebar({ pinned: true, expanded: true });
+  });
+  await expect(chrome.getByRole('complementary')).not.toHaveCSS(
+    'width',
+    '44px',
+  );
 }
 
 export async function chromeWindow(app: ElectronApplication): Promise<Page> {

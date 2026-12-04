@@ -24,6 +24,8 @@ import {
   Star,
   Menu as MenuIcon,
   Download,
+  Play,
+  Pause,
 } from 'lucide-react';
 import type {
   BrowserAction,
@@ -144,12 +146,9 @@ export default function App() {
       return;
     }
     void window.drift
-      .getLibrary()
-      .then((library) => {
-        if (live)
-          setBookmarkId(
-            library.bookmarks.find((b) => b.url === pageURL)?.id ?? null,
-          );
+      .bookmarkId(pageURL)
+      .then((id) => {
+        if (live) setBookmarkId(id);
       })
       .catch(() => {
         if (live) setBookmarkId(null);
@@ -291,12 +290,8 @@ export default function App() {
               folder: 'Bookmarks',
             },
       )
-      .then(() => window.drift.getLibrary())
-      .then((library) =>
-        setBookmarkId(
-          library.bookmarks.find((b) => b.url === state.url)?.id ?? null,
-        ),
-      )
+      .then(() => window.drift.bookmarkId(state.url))
+      .then(setBookmarkId)
       .catch(report);
   };
   const firstRegular = visibleTabs.findIndex((t) => !t.pinned);
@@ -440,6 +435,11 @@ export default function App() {
   );
 
   const error = inputError || state.error || state.storageError;
+  // The now-playing card follows the tab playing sound, or else the one
+  // paused last in the list.
+  const playing =
+    state.tabs.find((tab) => tab.media === 'playing') ??
+    state.tabs.filter((tab) => tab.media === 'paused').at(-1);
   const title = (tab: TabState) =>
     tab.title || (tab.loading ? 'Opening page…' : tab.url || 'No page open');
   // The hover card waits half a second, then follows the cursor from tab to tab
@@ -855,6 +855,32 @@ export default function App() {
             <span>New tab</span>
           </button>
         </div>
+        {playing && (
+          <div className="now-playing" role="group" aria-label="Now playing">
+            {expanded && (
+              <button
+                className="now-playing-tab"
+                title={`Go to ${title(playing)}`}
+                onClick={() => tabCommand({ type: 'select', id: playing.id })}
+              >
+                <Favicon tab={playing} />
+                <span className="tab-title">{title(playing)}</span>
+              </button>
+            )}
+            <button
+              className="now-playing-toggle"
+              aria-label={`${playing.media === 'playing' ? 'Pause' : 'Play'} ${title(playing)}`}
+              title={playing.media === 'playing' ? 'Pause' : 'Play'}
+              onClick={() => tabCommand({ type: 'play-pause', id: playing.id })}
+            >
+              {playing.media === 'playing' ? (
+                <Pause size={14} />
+              ) : (
+                <Play size={14} />
+              )}
+            </button>
+          </div>
+        )}
         {error &&
           (expanded ? (
             <p className="error" role="alert">

@@ -69,7 +69,7 @@ test('/claude turns orange, opens claude.ai and sends the typed prompt', async (
       chrome.getByText('Enter to ask Claude on claude.ai.'),
     ).toBeVisible();
     await expect(
-      chrome.getByRole('option', { name: /Ask Claude/ }),
+      chrome.getByRole('option', { name: /^Ask Claude hello/ }),
     ).toBeVisible();
     await bar.press('Enter');
     await expect.poll(title).toBe('Sent: hello world');

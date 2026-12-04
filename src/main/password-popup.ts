@@ -90,6 +90,7 @@ export class PasswordPopup {
   private view: WebContentsView | null = null;
   private loaded: Promise<unknown> | null = null;
   private cancel: (() => void) | null = null;
+  private turn = 0;
   private mode: PopupRequest['mode'] | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(private win: BrowserWindow) {}
@@ -125,9 +126,12 @@ export class PasswordPopup {
     field?: FieldRect,
   ): Promise<number | null> {
     this.cancel?.();
+    // A newer request while this one waits wins; this one answers null.
+    const turn = ++this.turn;
     const view = this.ensure();
     await this.loaded;
-    if (this.win.isDestroyed() || page.isDestroyed()) return null;
+    if (turn !== this.turn || this.win.isDestroyed() || page.isDestroyed())
+      return null;
     let height: unknown;
     try {
       height = await view.webContents.executeJavaScript(
@@ -136,7 +140,8 @@ export class PasswordPopup {
     } catch {
       return null;
     }
-    if (this.win.isDestroyed() || page.isDestroyed()) return null;
+    if (turn !== this.turn || this.win.isDestroyed() || page.isDestroyed())
+      return null;
     const tab = this.win.contentView.children.find(
       (child) => child instanceof WebContentsView && child.webContents === page,
     );

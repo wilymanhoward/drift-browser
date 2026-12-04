@@ -80,7 +80,7 @@ test('detected browser profiles import bookmarks and preferences without replaci
   );
   const db = new DatabaseSync(path.join(ffProfile, 'places.sqlite'));
   db.exec(
-    `CREATE TABLE moz_places(id INTEGER PRIMARY KEY,url TEXT);CREATE TABLE moz_bookmarks(id INTEGER PRIMARY KEY,parent INTEGER,type INTEGER,title TEXT,dateAdded INTEGER,fk INTEGER);INSERT INTO moz_places VALUES(1,'https://mozilla.example/');INSERT INTO moz_bookmarks VALUES(1,0,2,'Mozilla bookmarks',1700000000000000,NULL),(2,1,1,'Mozilla',1700000000000000,1);`,
+    `CREATE TABLE moz_places(id INTEGER PRIMARY KEY,url TEXT);CREATE TABLE moz_bookmarks(id INTEGER PRIMARY KEY,parent INTEGER,type INTEGER,title TEXT,dateAdded INTEGER,fk INTEGER,guid TEXT);INSERT INTO moz_places VALUES(1,'https://mozilla.example/');INSERT INTO moz_bookmarks VALUES(1,0,2,'Mozilla bookmarks',1700000000000000,NULL,'menu________'),(2,1,1,'Mozilla',1700000000000000,1,'a');`,
   );
   db.close();
   const sourceDB = await readFile(path.join(ffProfile, 'places.sqlite'));

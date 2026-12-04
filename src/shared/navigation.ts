@@ -20,7 +20,12 @@ export function navigationURL(value: unknown): string {
   // Local PDF files open in Chromium's PDF viewer; no other local file does.
   // A Windows path (C:\…) is taken as the file it names.
   const local = /^[a-z]:[\\/]/i.test(input)
-    ? `file:///${input.replace(/\\/g, '/')}`
+    ? // %, # and ? in a file name belong to the name, not to the URL.
+      `file:///${input
+        .replace(/\\/g, '/')
+        .replace(/%/g, '%25')
+        .replace(/#/g, '%23')
+        .replace(/\?/g, '%3F')}`
     : input;
   if (/^file:/i.test(local)) {
     const url = new URL(local);

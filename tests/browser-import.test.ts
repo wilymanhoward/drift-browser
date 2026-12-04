@@ -142,9 +142,9 @@ it('detects Chromium and Mozilla profiles and reads bookmarks without writing so
     'user_pref("browser.startup.page", 3);',
   );
   const db = new DatabaseSync(path.join(profile, 'places.sqlite'));
-  db.exec(`CREATE TABLE moz_places(id INTEGER PRIMARY KEY,url TEXT);CREATE TABLE moz_bookmarks(id INTEGER PRIMARY KEY,parent INTEGER,type INTEGER,title TEXT,dateAdded INTEGER,fk INTEGER);
+  db.exec(`CREATE TABLE moz_places(id INTEGER PRIMARY KEY,url TEXT);CREATE TABLE moz_bookmarks(id INTEGER PRIMARY KEY,parent INTEGER,type INTEGER,title TEXT,dateAdded INTEGER,fk INTEGER,guid TEXT);
     INSERT INTO moz_places VALUES(1,'https://mozilla.org'),(2,'javascript:alert(1)');
-    INSERT INTO moz_bookmarks VALUES(1,0,2,'Bookmarks menu',1700000000000000,NULL),(2,1,1,'Mozilla',1700000000000000,1),(3,1,1,'Unsafe',1700000000000000,2);`);
+    INSERT INTO moz_bookmarks VALUES(1,0,2,'Bookmarks menu',1700000000000000,NULL,'menu________'),(2,1,1,'Mozilla',1700000000000000,1,'a'),(3,1,1,'Unsafe',1700000000000000,2,'b'),(4,0,2,'Tags',1700000000000000,NULL,'tagsfolder_____'),(5,4,2,'work',1700000000000000,NULL,'c'),(6,5,1,NULL,1700000000000000,1,'d');`);
   db.close();
   const before = await readFile(path.join(profile, 'places.sqlite'));
   const sources = await detectBrowserSources(roots);

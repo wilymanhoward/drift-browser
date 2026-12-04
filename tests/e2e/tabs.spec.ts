@@ -90,6 +90,15 @@ test('tabs retain state, reorder, close/reopen, and survive restart and crash', 
     let chrome = await chromeWindow(app);
     const pageErrors: string[] = [];
     chrome.on('pageerror', (error) => pageErrors.push(error.message));
+    // Hover-to-open and the sidebar toolbar are opt-in settings now.
+    await chrome.evaluate(async () => {
+      const current = await window.drift.getState();
+      await window.drift.settings({
+        ...current.settings,
+        lockCollapsed: false,
+        toolbarLayout: 'sidebar',
+      });
+    });
     await expect(chrome.getByRole('complementary')).toHaveCSS('width', '44px');
     await chrome.getByRole('complementary').hover();
     await expect(chrome.getByRole('complementary')).toHaveCSS('width', '208px');
@@ -100,7 +109,7 @@ test('tabs retain state, reorder, close/reopen, and survive restart and crash', 
     const first = (await state(chrome)).activeTabId;
     await expect
       .poll(async () => (await state(chrome)).tabs[0].favicon)
-      .toBe(`${origin}/favicon.svg`);
+      .toMatch(/^data:image\/svg\+xml;base64,/);
     await app.evaluate(({ BrowserWindow }) => {
       const view = BrowserWindow.getAllWindows()[0].contentView
         .children[0] as Electron.WebContentsView;
@@ -108,14 +117,12 @@ test('tabs retain state, reorder, close/reopen, and survive restart and crash', 
         "document.getElementById('retained').value='keep me'",
       );
     });
-    await app.evaluate(({ BrowserWindow }) => {
-      const view = BrowserWindow.getAllWindows()[0].contentView
-        .children[0] as Electron.WebContentsView;
-      return view.webContents.executeJavaScript(
-        "document.querySelector('a').click()",
-        true,
-      );
-    });
+    // A real click: the pop-up blocker ignores scripted ones.
+    await app
+      .windows()
+      .find((page) => page.url() === `${origin}/one`)!
+      .getByRole('link', { name: 'Open third' })
+      .click();
     await expect(chrome.getByRole('tab')).toHaveCount(2);
     await expect(chrome.getByRole('tab', { selected: true })).toHaveText(
       'Third tab',
