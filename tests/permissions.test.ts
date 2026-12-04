@@ -7,6 +7,7 @@ import { PrivacyController, permissionLabel } from '../src/main/privacy';
 vi.mock('electron', () => ({
   app: { userAgentFallback: 'Chrome/140.0.0.0' },
   dialog: { showMessageBox: vi.fn(async () => ({ response: 1 })) },
+  ipcMain: { on: vi.fn() },
   webContents: { fromId: vi.fn() },
 }));
 vi.mock('../src/main/cosmetics', () => ({ enableCosmetics: vi.fn() }));
@@ -16,6 +17,7 @@ async function fixture() {
   const session = {
     getUserAgent: () => 'Chrome/140.0.0.0',
     setUserAgent: vi.fn(),
+    registerPreloadScript: vi.fn(),
     webRequest: {
       onBeforeRequest: vi.fn(),
       onBeforeSendHeaders: vi.fn(),
