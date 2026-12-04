@@ -1,4 +1,4 @@
-import { app, dialog, utilityProcess, webContents } from 'electron';
+import { app, dialog, ipcMain, utilityProcess, webContents } from 'electron';
 import type { BrowserWindow, Session, WebContents } from 'electron';
 import type Store from 'electron-store';
 import {
@@ -422,13 +422,24 @@ export class PrivacyController {
       const host = new URL(url).hostname;
       return getDomain(host) ?? host;
     };
-    const thirdParty = (details: {
+    type Request = {
       url: string;
       resourceType: string;
       webContentsId?: number;
-    }) => {
+      referrer?: string;
+    };
+    // Service and shared workers send no webContentsId. Their referrer is the
+    // page or worker that made the request. Workers a cross-site frame would
+    // start are refused (preload/cookies.ts).
+    // shortcut: a no-referrer request from a first-party worker still goes out
+    // unpartitioned; tie worker requests to their page if Electron exposes that.
+    const pageOf = (details: Request) =>
+      details.webContentsId
+        ? top(details.webContentsId)
+        : (details.referrer ?? '');
+    const thirdParty = (details: Request) => {
       if (!this.active || details.resourceType === 'mainFrame') return false;
-      const page = top(details.webContentsId);
+      const page = pageOf(details);
       // On even where ad blocking is off for the site, as the Shields panel says.
       return (
         isWebURL(page) &&
@@ -436,6 +447,35 @@ export class PrivacyController {
         /^https?:/i.test(details.url) &&
         siteOf(page) !== siteOf(details.url)
       );
+    };
+    const jarId = (details: Request) =>
+      `${siteOf(pageOf(details))} ${siteOf(details.url)}`;
+    // Keeps only the pairs Drift saw this site set here.
+    const keep = (id: string, cookies: string) => {
+      const jar = this.partitioned.get(id);
+      return cookies
+        .split(/;\s*/)
+        .filter((pair) => {
+          const [name, value] = split(pair);
+          return jar?.get(name) === value;
+        })
+        .join('; ');
+    };
+    // Records the cookie in its jar and marks it Partitioned, so Chromium keeps
+    // it apart too. Partitioned cookies must also be Secure; others are dropped.
+    const remember = (id: string, cookie: string) => {
+      const jar = this.partitioned.get(id) ?? new Map<string, string>();
+      this.partitioned.delete(id);
+      this.partitioned.set(id, jar);
+      // shortcut: kept in memory for this run only, so after a restart an embed
+      // starts without its earlier partitioned cookies; persist if that matters.
+      for (const old of [...this.partitioned.keys()].slice(0, -2000))
+        this.partitioned.delete(old);
+      const [name, value] = split(cookie.split(';')[0]);
+      jar.set(name, value);
+      return /;\s*partitioned\s*(;|$)/i.test(cookie)
+        ? cookie
+        : `${cookie}; Partitioned`;
     };
     const header = (headers: Record<string, unknown>, name: string) =>
       Object.keys(headers).find((key) => key.toLowerCase() === name);
@@ -454,14 +494,8 @@ export class PrivacyController {
         // Electron cannot say which jar a cookie came from, so only the
         // partitioned cookies Drift saw this site set here may go along.
         // Its first-party cookies, and any from before this protection, stay off.
-        const jar = this.partitioned.get(
-          `${siteOf(top(details.webContentsId))} ${siteOf(details.url)}`,
-        );
-        const kept = requestHeaders[key].split(/;\s*/).filter((pair) => {
-          const [name, value] = split(pair);
-          return jar?.get(name) === value;
-        });
-        if (kept.length) requestHeaders[key] = kept.join('; ');
+        const kept = keep(jarId(details), requestHeaders[key]);
+        if (kept) requestHeaders[key] = kept;
         else delete requestHeaders[key];
       }
       callback({ requestHeaders });
@@ -474,24 +508,39 @@ export class PrivacyController {
         callback({});
         return;
       }
-      const id = `${siteOf(top(details.webContentsId))} ${siteOf(details.url)}`;
-      const jar = this.partitioned.get(id) ?? new Map<string, string>();
-      this.partitioned.delete(id);
-      this.partitioned.set(id, jar);
-      // shortcut: kept in memory for this run only, so after a restart an embed
-      // starts without its earlier partitioned cookies; persist if that matters.
-      for (const old of [...this.partitioned.keys()].slice(0, -2000))
-        this.partitioned.delete(old);
-      // Partitioned cookies must also be Secure; any that are not are dropped.
+      const id = jarId(details);
       const responseHeaders = { ...details.responseHeaders! };
-      responseHeaders[key] = responseHeaders[key].map((cookie) => {
-        const [name, value] = split(cookie.split(';')[0]);
-        jar.set(name, value);
-        return /;\s*partitioned\s*(;|$)/i.test(cookie)
-          ? cookie
-          : `${cookie}; Partitioned`;
-      });
+      responseHeaders[key] = responseHeaders[key].map((cookie) =>
+        remember(id, cookie),
+      );
       callback({ responseHeaders });
+    });
+    // document.cookie in a frame another site embeds goes through the same
+    // jar (preload/cookies.ts); null leaves a first-party frame alone.
+    session.registerPreloadScript({
+      type: 'frame',
+      filePath: path.join(__dirname, '../preload/cookies.cjs'),
+    });
+    ipcMain.on('drift:frame-cookie', (event, op: unknown, value: unknown) => {
+      const sender = event.senderFrame;
+      const frame: Request = {
+        // An about:blank or srcdoc frame shares its creator's cookies.
+        url: /^https?:/i.test(sender?.url ?? '')
+          ? sender!.url
+          : (sender?.origin ?? ''),
+        resourceType: 'subFrame',
+        webContentsId: event.sender.id,
+      };
+      event.returnValue =
+        typeof value !== 'string' ||
+        event.sender.session !== session ||
+        !thirdParty(frame)
+          ? null
+          : op === 'set'
+            ? remember(jarId(frame), value)
+            : op === 'get'
+              ? keep(jarId(frame), value)
+              : '';
     });
     session.setPermissionCheckHandler(
       (page, permission, origin) =>
