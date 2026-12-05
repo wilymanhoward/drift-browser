@@ -610,9 +610,12 @@ aside.collapsed .window-controls {
   color: var(--muted);
   font-size: 10.5px;
 }
+/* Collapsed, the disc stands alone: no card behind it. */
 .collapsed .now-playing {
   justify-content: center;
   padding: 3px 0;
+  background: none;
+  box-shadow: none;
 }
 /* A vinyl record: grooves turn with the label while it plays, the shine
    stays put, and pausing settles it a little smaller. */
