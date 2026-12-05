@@ -31,6 +31,7 @@ import {
   parseTabCommand,
 } from './session';
 import { TabCard } from './tab-card';
+import { MediaCard } from './media-card';
 import { BrowserLibrary, parseBookmark } from './library';
 import { newTabResponse } from './new-tab';
 import { isWebURL, NEW_TAB_URL, resolveInput } from '../shared/navigation';
@@ -642,6 +643,19 @@ async function createWindow(
     }),
     () => windowSettings().sidebarPosition,
   );
+  const mediaCard = new MediaCard(
+    win,
+    () => ({
+      css: themeCSS(settings.value, settings.dark, nativeGlass),
+      dark: settings.dark,
+    }),
+    () => windowSettings().sidebarPosition,
+    {
+      tab: (id) => tabs.state.tabs.find((t) => t.id === id) ?? null,
+      page: (id) => tabs.mediaPage(id),
+      toggle: (id) => tabs.command({ type: 'play-pause', id }),
+    },
+  );
   if (options.adopt) tabs.adopt(options.adopt);
   else
     tabs.restore(
@@ -985,6 +999,17 @@ async function createWindow(
     if (!anchor || tabs.state.overlay || !win.isFocused()) card.hide();
     else void card.show(anchor, () => tabs.cardDetails(anchor.id));
   });
+  // The now-playing controls beside the sidebar's disc; null when the pointer
+  // leaves it.
+  handle('drift:media-card', 1, (input) => {
+    if (input === null) return mediaCard.leave();
+    const anchor = parseTabCardAnchor(input);
+    if (!anchor || tabs.state.overlay || !win.isFocused()) mediaCard.hide();
+    else {
+      card.hide();
+      void mediaCard.show(anchor);
+    }
+  });
   handle('drift:tab', 1, (input) => {
     const command = parseTabCommand(input);
     card.hide();
@@ -1063,6 +1088,7 @@ async function createWindow(
   });
   win.on('resize', () => {
     card.hide();
+    mediaCard.hide();
     updateWindowPositions();
     tabs.layout();
   });
@@ -1073,7 +1099,10 @@ async function createWindow(
   win.on('restore', updateWindowPositions);
   win.on('maximize', updateWindowPositions);
   win.on('unmaximize', updateWindowPositions);
-  win.on('blur', () => card.hide());
+  win.on('blur', () => {
+    card.hide();
+    mediaCard.hide();
+  });
   win.on('maximize', publish);
   win.on('unmaximize', publish);
   let clearing = false;
@@ -1152,6 +1181,7 @@ async function createWindow(
     for (const entries of routes.values()) entries.delete(chromeId);
     if (publishTimer) clearTimeout(publishTimer);
     card.dispose();
+    mediaCard.dispose();
     nativeTheme.removeListener('updated', systemTheme);
     tabs.dispose();
     // The regular session keeps its extension API until the app exits.
