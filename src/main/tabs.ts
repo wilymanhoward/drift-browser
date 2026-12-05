@@ -537,6 +537,17 @@ export class TabManager {
       (t) => !t.state.unloaded && t.view.webContents?.id === page.id,
     )?.state.id;
   }
+  // The page of a tab with media, if it is awake.
+  mediaPage(id: string) {
+    const tab = this.tabs.find((t) => t.state.id === id);
+    const page = tab?.view.webContents;
+    return tab?.state.media &&
+      !tab.state.unloaded &&
+      page &&
+      !page.isDestroyed()
+      ? page
+      : null;
+  }
   owns(page: WebContents) {
     return this.tabs.some(
       (t) => !t.state.unloaded && t.view.webContents?.id === page.id,

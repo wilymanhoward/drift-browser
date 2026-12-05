@@ -79,10 +79,50 @@ test('the sidebar shows what is playing and can pause and play it', async () => 
     await expect
       .poll(() => run(`document.getElementById('song').paused`))
       .toBe(true);
-    await card.getByRole('button', { name: 'Play Music' }).click();
+    // Paused, the disc settles smaller.
+    const disc = card.getByRole('button', { name: 'Play Music' });
+    await expect(disc).not.toHaveClass(/playing/);
+    await disc.click();
     await expect
       .poll(() => run(`document.getElementById('song').paused`))
       .toBe(false);
+    await expect(card.getByRole('button', { name: 'Pause Music' })).toHaveClass(
+      /playing/,
+    );
+
+    // Hovering the disc opens the controls beside the sidebar.
+    const inCard = (code: string) =>
+      app.evaluate(
+        ({ webContents }, code) =>
+          webContents
+            .getAllWebContents()
+            .find((p) => p.getURL().includes(encodeURIComponent('id="seek"')))
+            ?.executeJavaScript(code) ?? null,
+        code,
+      );
+    // Like the tab card, it only opens over a focused window.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].focus(),
+    );
+    await card.getByRole('button', { name: 'Pause Music' }).hover();
+    await expect
+      .poll(() => inCard(`document.getElementById('title').textContent`))
+      .toBe('Music');
+    await expect
+      .poll(() => inCard(`+document.getElementById('seek').max`))
+      .toBeGreaterThan(1);
+    // Dragging the timeline seeks the page's audio.
+    await inCard(
+      `(() => { const s = document.getElementById('seek'); s.value = '1.5'; s.dispatchEvent(new Event('change')); })()`,
+    );
+    await expect
+      .poll(() => run(`document.getElementById('song').currentTime`))
+      .toBeGreaterThanOrEqual(1.4);
+    // Its pause button pauses.
+    await inCard(`document.getElementById('toggle').click()`);
+    await expect
+      .poll(() => run(`document.getElementById('song').paused`))
+      .toBe(true);
     await card.getByTitle('Go to Music').click();
     await expect
       .poll(

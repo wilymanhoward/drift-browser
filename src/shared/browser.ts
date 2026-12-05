@@ -190,6 +190,8 @@ export interface DriftAPI {
   tab(command: TabCommand): Promise<void>;
   sidebar(update: SidebarUpdate): Promise<void>;
   tabCard(anchor: TabCardAnchor | null): Promise<void>;
+  // The now-playing controls beside the disc for that tab; null on leave.
+  mediaCard(anchor: TabCardAnchor | null): Promise<void>;
   onState(callback: (state: BrowserState) => void): () => void;
   closeOverlay(): Promise<void>;
   getLibrary(): Promise<LibraryData>;

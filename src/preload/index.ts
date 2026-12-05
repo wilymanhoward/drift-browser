@@ -21,6 +21,7 @@ const api: DriftAPI = {
   tab: (command) => ipcRenderer.invoke('drift:tab', command),
   sidebar: (update) => ipcRenderer.invoke('drift:sidebar', update),
   tabCard: (anchor) => ipcRenderer.invoke('drift:tab-card', anchor),
+  mediaCard: (anchor) => ipcRenderer.invoke('drift:media-card', anchor),
   closeOverlay: () => ipcRenderer.invoke('drift:close-overlay'),
   getLibrary: () => ipcRenderer.invoke('drift:library'),
   bookmarkId: (url) => ipcRenderer.invoke('drift:bookmark-id', url),

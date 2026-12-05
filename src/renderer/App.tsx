@@ -24,8 +24,6 @@ import {
   Star,
   Menu as MenuIcon,
   Download,
-  Play,
-  Pause,
 } from 'lucide-react';
 import type {
   BrowserAction,
@@ -857,28 +855,51 @@ export default function App() {
         </div>
         {playing && (
           <div className="now-playing" role="group" aria-label="Now playing">
+            {/* A record that spins while it plays and shrinks back when
+                paused; hovering it opens the controls beside the sidebar. */}
+            <button
+              className={`disc${playing.media === 'playing' ? ' playing' : ''}`}
+              aria-label={`${playing.media === 'playing' ? 'Pause' : 'Play'} ${title(playing)}`}
+              onClick={() => tabCommand({ type: 'play-pause', id: playing.id })}
+              onMouseEnter={(event) => {
+                dismissCard();
+                const aside = sidebar.current?.getBoundingClientRect();
+                const disc = event.currentTarget.getBoundingClientRect();
+                if (!aside) return;
+                void window.drift
+                  .mediaCard({
+                    id: playing.id,
+                    top: Math.round(disc.top + disc.height / 2),
+                    edge: Math.round(
+                      state.sidebarPosition === 'right'
+                        ? aside.left
+                        : aside.right,
+                    ),
+                  })
+                  .catch(() => undefined);
+              }}
+              onMouseLeave={() =>
+                void window.drift.mediaCard(null).catch(() => undefined)
+              }
+            >
+              <span className="vinyl">
+                <span className="disc-label">
+                  <Favicon tab={playing} />
+                </span>
+              </span>
+            </button>
             {expanded && (
               <button
                 className="now-playing-tab"
                 title={`Go to ${title(playing)}`}
                 onClick={() => tabCommand({ type: 'select', id: playing.id })}
               >
-                <Favicon tab={playing} />
                 <span className="tab-title">{title(playing)}</span>
+                <small>
+                  {playing.media === 'playing' ? 'Playing' : 'Paused'}
+                </small>
               </button>
             )}
-            <button
-              className="now-playing-toggle"
-              aria-label={`${playing.media === 'playing' ? 'Pause' : 'Play'} ${title(playing)}`}
-              title={playing.media === 'playing' ? 'Pause' : 'Play'}
-              onClick={() => tabCommand({ type: 'play-pause', id: playing.id })}
-            >
-              {playing.media === 'playing' ? (
-                <Pause size={14} />
-              ) : (
-                <Play size={14} />
-              )}
-            </button>
           </div>
         )}
         {error &&

@@ -594,23 +594,124 @@ aside.collapsed .window-controls {
 .now-playing-tab {
   flex: 1;
   min-width: 0;
-  justify-content: flex-start;
-  gap: 8px;
-  height: 28px;
-  min-height: 28px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  height: 40px;
+  min-height: 40px;
   padding: 0 7px;
   border-radius: 7px;
 }
-.now-playing-toggle {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-  border-radius: 7px;
-  color: var(--highlight);
+.now-playing-tab .tab-title {
+  max-width: 100%;
+}
+.now-playing-tab small {
+  color: var(--muted);
+  font-size: 10.5px;
 }
 .collapsed .now-playing {
   justify-content: center;
+  padding: 3px 0;
+}
+/* A vinyl record: grooves turn with the label while it plays, the shine
+   stays put, and pausing settles it a little smaller. */
+.disc {
+  position: relative;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  transform: scale(0.8);
+  transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.disc.playing {
+  transform: scale(1);
+}
+.collapsed .disc {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+.vinyl {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    circle,
+    #161616 0 1.2px,
+    #262626 1.2px 2.4px
+  );
+  box-shadow:
+    0 0 0 1px #00000059,
+    0 2px 6px #00000047;
+  animation: disc-spin 3.2s linear infinite;
+  animation-play-state: paused;
+}
+.disc.playing .vinyl {
+  animation-play-state: running;
+}
+/* The light on the record does not turn with it. */
+.disc::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 30deg,
+    #ffffff00 0deg,
+    #ffffff2e 40deg,
+    #ffffff00 80deg,
+    #ffffff00 180deg,
+    #ffffff1f 220deg,
+    #ffffff00 260deg
+  );
+  pointer-events: none;
+}
+.disc-label {
+  display: grid;
+  place-items: center;
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  background: var(--highlight);
+  box-shadow: inset 0 0 0 1.5px #ffffff40;
+}
+.disc-label .favicon,
+.disc-label svg {
+  width: 60%;
+  height: 60%;
+  border-radius: 50%;
+}
+.disc:hover .vinyl {
+  box-shadow:
+    0 0 0 1px #00000059,
+    0 0 0 3px color-mix(in srgb, var(--highlight) 45%, transparent),
+    0 2px 6px #00000047;
+}
+.disc:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+@keyframes disc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vinyl {
+    animation: none;
+  }
+  .disc {
+    transition: none;
+  }
 }
 aside .error {
   flex-shrink: 0;
