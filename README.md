@@ -7,44 +7,98 @@
 <p align="center"><em>Keep the tabs. Get the screen back.</em></p>
 
 <p align="center">
-  <a href="https://github.com/wilymanhoward/drift-browser/releases/download/v1.0.0/Drift-Setup-1.0.0-x64.exe"><strong>Download Drift 1.0.0 for Windows x64</strong></a>
+  <a href="https://github.com/wilymanhoward/drift-browser/releases/download/v1.0.0/Drift-Setup-1.0.0-x64.exe"><strong>Download Drift for Windows x64</strong></a>
   &nbsp;·&nbsp; <a href="https://github.com/wilymanhoward/drift-browser/releases/tag/v1.0.0">Release notes &amp; checksum</a>
-  &nbsp;·&nbsp; <a href="docs/benchmarks/1.0.0.md">Benchmark</a>
+  &nbsp;·&nbsp; <a href="#the-twelve-tab-test">Compare browsers</a>
 </p>
 
-You open one tab to look something up. Eleven links later, you still need the first one.
+You opened one tab to look something up. Eleven links later, you still need the first one.
 
-Drift is a Chromium browser for Windows. Your tabs start in a 40-pixel strip down the side. Turn on **Expand sidebar on hover** to read their titles when you move over it. Move away and the page gets the space back.
+**Drift is a Chromium browser for Windows built for people who keep tabs open.** Your tabs fit in a 40-pixel sidebar. Your address bar doubles as a shortcut to Claude and ChatGPT. And in our twelve-tab test, Drift used **9% less private RAM than Brave and 41% less than Chrome**, with every page still awake.
 
-## What did those twelve tabs cost?
+## Ask a question without losing your place
 
-We opened the same twelve websites in Drift, Brave and Chrome. **All twelve tabs stayed awake.** We checked each page before and after measuring, because a sleeping tab makes for a great number and a lousy comparison.
+You're halfway through a long report. There's a claim in the conclusion you want to check. Press <kbd>Ctrl</kbd> + <kbd>L</kbd> and type this into Drift's address bar.
 
-| Browser                   |     One tab | Twelve tabs | CPU with twelve tabs |
-| :------------------------ | ----------: | ----------: | -------------------: |
-| **Drift 1.0.0 · Balance** | **189 MiB** | **783 MiB** |           **0.041%** |
-| Brave                     |     193 MiB |     861 MiB |               0.328% |
-| Chrome                    |     292 MiB | 1,336.5 MiB |               0.795% |
+```text
+/claude Which numbers on this page support the conclusion? Quote the relevant lines.
+```
 
-At twelve tabs, Drift used **78 MiB less private RAM than Brave** and **553.5 MiB less than Chrome**. At one tab, the gap with Brave was just 4 MiB. We'd call that a tie.
+Press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Drift opens Claude in a new tab and sends your question with the page text. The report stays open at your reading position. Pull the answer to the edge of the screen and let Windows snap it beside the source.
 
-One run of the 1.0.0 release candidate on a Windows laptop, with fresh profiles and hardware acceleration enabled. Chrome chose a different GPU. CPU was sampled after loading, so these numbers say little about how fast a page opens. [See the sites, samples, and how to run it yourself](docs/benchmarks/1.0.0.md).
+Prefer ChatGPT? The same shortcut works with `/gpt`.
 
-## Try this first
+```text
+/gpt Turn the setup instructions on this page into a checklist for Windows.
+```
 
-- **Pull a tab into a corner.** Keep holding the mouse until Windows shows its Snap preview. Let go once. The page comes with you, including the sentence you were halfway through typing.
-- **Put a project away.** Drag related tabs into a group, then move the whole folder. Pin the few sites you reach for every day. Workspaces keep tab lists separate and share sign-ins.
-- **Start with a blank page.** Hide the landscape, pick a photo, or keep the illustration. The greeting works with or without your name.
-- **Choose what gets drawn.** Balance keeps GPU acceleration. Performance trims visual effects. Appearance turns up the glass.
+| What you want to do                     | What to press                                                    |
+| :-------------------------------------- | :--------------------------------------------------------------- |
+| Ask a question without sharing the page | Type `/gpt` or `/claude` and your question, then press **Enter** |
+| Ask about the current page              | Add your question after either command and press **Shift+Enter** |
+| Get a quick summary                     | Type just `/gpt` or `/claude` and press **Shift+Enter**          |
+| Ask about a screenshot                  | Paste the image alongside your prompt and press **Enter**        |
 
-## Two shortcuts worth knowing
+Drift uses the provider's website. You may need to sign in. **Shift+Enter shares the page title, URL and up to 100,000 characters of text** with the provider you choose. Text prompts can appear in URL history. Check what you're sharing before sending private content.
 
-Press **Ctrl+L** to search from anywhere. Type `/gpt` or `/claude` followed by a question to open it in the corresponding web app.
+## The twelve-tab test
 
-**Enter** sends your prompt. **Shift+Enter** also shares the current page's title, URL and up to 100,000 characters of text. Use that only on pages you're comfortable sharing. Text prompts can appear in URL history.
+We opened the same sites in Drift, Brave and Chrome, starting with Wikipedia and ending on SQLite. We checked each page before and after sampling to make sure nothing had gone to sleep or reloaded.
 
-## Before you install
+| Browser                   | RAM with 1 tab | RAM with 12 tabs | CPU with 12 tabs |
+| :------------------------ | -------------: | ---------------: | ---------------: |
+| **Drift 1.0.0 · Balance** |    **189 MiB** |      **783 MiB** |       **0.041%** |
+| Brave                     |        193 MiB |          861 MiB |           0.328% |
+| Chrome                    |        292 MiB |      1,336.5 MiB |           0.795% |
 
-Drift 1.0.0 is an **unsigned, experimental Windows x64 build**. Windows may show a SmartScreen warning. Updates are manual. Read the [security notes](SECURITY.md) before using Drift for sensitive browsing.
+**The difference showed up as the tabs piled up.** At one tab, Drift and Brave were only 4 MiB apart. At twelve, Drift used 78 MiB less private RAM than Brave and 553.5 MiB less than Chrome.
 
-[Browser guide and build instructions](docs/guide.md) · [Report a bug](https://github.com/wilymanhoward/drift-browser/issues) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+<details>
+<summary>How we measured it and how to repeat it</summary>
+
+We ran the packaged Drift 1.0.0 release candidate, Brave 1.101.68 and Chrome 159.0.8154.113 once each on the same Windows laptop with a Core i5-13500HX and 32 GB of RAM. The release candidate preceded the final dependency patches and build path cleanup. Each browser used a fresh profile and a 1320 × 860 window. Drift used Balance with the tab limit disabled. All three used hardware acceleration. Drift and Brave used the NVIDIA RTX 4050, while Chrome selected Intel UHD.
+
+RAM is median private working set across the browser process tree, excluding shared pages and separate GPU allocations. CPU is the share of total machine capacity used after loading. We allowed 15 seconds to settle at one tab and seven seconds at twelve. Each checkpoint had seven complete samples except Chrome at twelve tabs, which had six. Results vary by hardware and live site content. These measurements don't establish page speed or battery life.
+
+[View the samples](docs/benchmarks/1.0.0.csv) · [See all twelve sites](scripts/benchmark-sites.mjs) · [Inspect the test](scripts/measure-live.mjs)
+
+After installing the build prerequisites below, run these commands in PowerShell with Chrome and Brave installed under Program Files.
+
+```powershell
+npm run pack:win
+$env:DRIFT_BINARY = (Resolve-Path release/win-unpacked/Drift.exe).Path
+node scripts/measure-live.mjs balance Brave Chrome
+```
+
+</details>
+
+## Make room for the work
+
+- **See more of the page.** Keep the sidebar narrow, turn on **Expand sidebar on hover** to reveal full titles, or put your tabs across the top.
+- **Move a whole project at once.** Drag tabs into a folder, then drag the folder to reorder the group. Pin everyday sites and give each project its own workspace. Workspaces share sign-ins.
+- **Compare two pages.** Use split view inside Drift, or drag a tab straight to a screen corner for native Windows Snap. The live page moves with you, including unfinished form entries.
+- **Choose your starting point.** Pick a photo, keep the landscape or go blank. Add a name for the greeting whenever you like. Choose Performance for fewer effects, Balance for everyday browsing or Appearance for the full glass treatment.
+- **Keep control of downloads.** Open a finished file by clicking its name. Set a timer to clear download history while keeping the files.
+- **Verify before autofill.** Enable Windows Hello in **Settings → Passwords** to require a fresh identity check each time you fill a saved login.
+
+## Coming from Chrome or Brave?
+
+Open **Settings → Import from browser** to bring over bookmarks and select extensions to reinstall. Your existing browser stays intact. Extension support varies, and passwords, cookies and browsing history stay behind.
+
+Drift 1.0.0 is **experimental and unsigned**. Windows may show a SmartScreen warning. Updates are manual. Its browser isolation and update process haven't been independently reviewed. Avoid using it for sensitive browsing until then.
+
+[Download Drift 1.0.0](https://github.com/wilymanhoward/drift-browser/releases/tag/v1.0.0) · [Report a bug](https://github.com/wilymanhoward/drift-browser/issues) · [Report a security issue privately](https://github.com/wilymanhoward/drift-browser/security/advisories/new) · [Third-party notices](assets/THIRD-PARTY-NOTICES.txt)
+
+<details>
+<summary>Build Drift from source</summary>
+
+Use Windows x64, Node.js 22.12 or later, npm, stable Rust with Cargo and the MSVC build tools.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Run `npm test` for unit tests and `npm run dist:win` to build the Windows installer and portable executable. Generated files stay under `release/`.
+
+</details>

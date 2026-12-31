@@ -8,7 +8,8 @@
     "assets/icon/icon.png",
     "src/renderer/fonts/OFL.txt",
     "package.json",
-    "THIRD-PARTY-NOTICES.md",
+    "assets/THIRD-PARTY-NOTICES.txt",
+    "!assets/filters/**/*.md",
     "!**/*.map"
   ],
   "asar": true,

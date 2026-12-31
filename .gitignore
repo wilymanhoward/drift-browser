@@ -75,3 +75,21 @@ DevToolsActivePort
 /docs/drift-design-study.html
 /docs/drift-rebrand-*.md
 /docs/fonts/
+
+# Keep local documentation, agent instructions, skills and design studies private.
+*.[mM][dD]
+*.markdown
+!/README.md
+/.21st/
+/.taste/
+/anti-slop/
+/design/redesign/
+.agents/
+.agent/
+.skills/
+skills/
+.cursor/
+.windsurf/
+.github/agents/
+.github/prompts/
+.github/instructions/
