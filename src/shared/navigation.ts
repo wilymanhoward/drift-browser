@@ -101,25 +101,37 @@ export function resolveInput(
   return navigationURL(template.replace('{query}', encodeURIComponent(input)));
 }
 
-// `/claude <prompt>` in the command bar opens claude.ai's new-chat link with
-// the prompt filled in; null for anything else.
-export function claudeURL(input: string): string | null {
-  const match = /^\/claude(?:\s+([\s\S]*))?$/i.exec(input.trim());
+// Only an explicit slash command can request sending a chat message.
+export function chatCommand(input: string, withAttachment = false) {
+  const match = /^\/(claude|gpt)(?:\s+([\s\S]*))?$/i.exec(input.trim());
   if (!match) return null;
-  // Encoded, it stays well under resolveInput's 8192-character limit; cut on
-  // whole characters so no half surrogate pair reaches encodeURIComponent.
-  let prompt = [...(match[1] ?? '')].slice(0, 6000);
-  while (encodeURIComponent(prompt.join('')).length > 6000)
-    prompt = prompt.slice(0, -100);
-  const q = prompt.join('').trim();
-  return q
-    ? `https://claude.ai/new?q=${encodeURIComponent(q)}`
-    : 'https://claude.ai/new';
+  const gpt = match[1].toLowerCase() === 'gpt';
+  let characters = [...(match[2] ?? '')].slice(0, 6000);
+  while (encodeURIComponent(characters.join('')).length > 6000)
+    characters = characters.slice(0, -100);
+  const prompt = characters.join('').trim();
+  return {
+    gpt,
+    prompt,
+    label: gpt ? 'ChatGPT' : 'Claude',
+    host: gpt ? 'chatgpt.com' : 'claude.ai',
+    // ChatGPT can submit q immediately. Wait for any image or page text
+    // to be added in the composer instead of sending the question alone.
+    url:
+      (gpt ? 'https://chatgpt.com/' : 'https://claude.ai/new') +
+      (prompt && !(gpt && withAttachment)
+        ? '?q=' + encodeURIComponent(prompt)
+        : ''),
+  };
 }
-
-// How much of the input is a leading `/claude`, so the search boxes can color
-// it; 0 when there is none.
-export function claudePrefix(input: string): number {
+export function chatPrefix(input: string) {
+  return /^\s*\/(?:claude|gpt)(?=\s|$)/i.exec(input)?.[0].length ?? 0;
+}
+export function claudeURL(input: string) {
+  const command = chatCommand(input);
+  return command && !command.gpt ? command.url : null;
+}
+export function claudePrefix(input: string) {
   return /^\s*\/claude(?=\s|$)/i.exec(input)?.[0].length ?? 0;
 }
 

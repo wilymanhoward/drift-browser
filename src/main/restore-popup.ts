@@ -1,3 +1,4 @@
+import { isolatedPreferences } from './web-preferences';
 import { WebContentsView } from 'electron';
 import type { BrowserWindow, Rectangle } from 'electron';
 
@@ -14,8 +15,8 @@ const POPUP_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <style id="theme"></style><style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;overflow:hidden}
-body{font:13px/1.35 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${PAD}px}
-.card{width:${WIDTH}px;padding:12px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #1e14502e;animation:enter .16s ease-out}
+body{font:13px/1.35 'Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${PAD}px}
+.card{width:${WIDTH}px;padding:12px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;animation:enter .16s ease-out}
 body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
 @keyframes enter{from{opacity:0;transform:translateY(-4px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){.card{animation:none}}
@@ -26,10 +27,10 @@ body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22
 .detail{color:var(--muted);font-size:12px}
 button{font:inherit;color:inherit;border:0;margin:0;cursor:default;background:transparent}
 button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:2px}
-.close{display:grid;place-items:center;width:24px;height:24px;margin:-4px -4px 0 0;border-radius:7px;color:var(--muted)}
+.close{display:grid;place-items:center;width:24px;height:24px;margin:-4px -4px 0 0;border-radius:var(--radius);color:var(--muted)}
 .close:hover{background:var(--hover);color:var(--text)}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-.text-button{min-height:30px;padding:5px 12px;border-radius:8px;background:var(--input-bg);font-weight:500}
+.text-button{min-height:30px;padding:5px 12px;border-radius:var(--radius);background:var(--input-bg);font-weight:500}
 .text-button:hover{background:color-mix(in srgb,var(--input-bg),var(--text) 6%)}
 </style></head><body><div class="card" role="dialog" aria-labelledby="title">
 <div class="head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -66,9 +67,7 @@ export async function askToRestore(
 ): Promise<boolean> {
   const view = new WebContentsView({
     webPreferences: {
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
+      ...isolatedPreferences,
     },
   });
   view.setBackgroundColor('#00000000');

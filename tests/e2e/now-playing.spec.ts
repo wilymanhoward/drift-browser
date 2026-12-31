@@ -46,8 +46,8 @@ test('the sidebar shows what is playing and can pause and play it', async () => 
         ({ webContents }, { site, code }) =>
           webContents
             .getAllWebContents()
-            .find((p) => p.getURL() === site)!
-            .executeJavaScript(code, true),
+            .find((p) => p.getURL() === site)
+            ?.executeJavaScript(code, true),
         { site, code },
       );
     await expect
@@ -74,7 +74,8 @@ test('the sidebar shows what is playing and can pause and play it', async () => 
     );
     // A new tab in front; the card still reaches the music.
     await chrome.evaluate(() => window.drift.action('new-tab'));
-    await chrome.keyboard.press('Escape');
+    await chrome.getByRole('combobox', { name: 'Web address' }).press('Escape');
+    await expect(chrome.getByRole('dialog', { name: 'New tab' })).toBeHidden();
     await card.getByRole('button', { name: 'Pause Music' }).click();
     await expect
       .poll(() => run(`document.getElementById('song').paused`))

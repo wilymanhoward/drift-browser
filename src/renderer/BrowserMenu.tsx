@@ -156,9 +156,9 @@ export default function BrowserMenu({
       }}
     >
       <div role="menu" aria-label="Browser commands">
-        {rows.map(([action, label, Icon, shortcut], index) => (
+        {rows.map(([action, label, Icon, shortcut]) => (
           <div key={action} role="presentation">
-            {[3, 7].includes(index) && (
+            {['show-history', 'find', 'show-workspaces'].includes(action) && (
               <div role="separator" className="menu-separator" />
             )}
             <button
@@ -179,7 +179,7 @@ export default function BrowserMenu({
               }
               onClick={() => void run(action)}
             >
-              <Icon size={16} />
+              <Icon size={15} aria-hidden="true" />
               <span>{label}</span>
               {shortcut && <kbd>{state.settings.shortcuts[shortcut]}</kbd>}
             </button>
@@ -251,7 +251,7 @@ export default function BrowserMenu({
           onClick={() => void run('show-settings')}
           aria-label="Settings"
         >
-          <Settings size={16} />
+          <Settings size={15} aria-hidden="true" />
           <span>Settings</span>
           <kbd>{state.settings.shortcuts['show-settings']}</kbd>
         </button>
@@ -260,7 +260,7 @@ export default function BrowserMenu({
           className="menu-item"
           onClick={() => void run('close')}
         >
-          <X size={16} />
+          <X size={15} aria-hidden="true" />
           <span>Close window</span>
         </button>
       </div>

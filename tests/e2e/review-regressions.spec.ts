@@ -73,11 +73,21 @@ test('private favicon requests stay out of the persistent chrome cache', async (
       session.defaultSession.webRequest.onCompleted(({ url }) =>
         requests.regular.push(url),
       );
-      const privateSession = BrowserWindow.getAllWindows().find(
+      const privateWindow = BrowserWindow.getAllWindows().find(
         (win) => win.webContents.session !== session.defaultSession,
-      )!.webContents.session;
-      if (privateSession.isPersistent())
-        throw new Error('Private chrome uses persistent storage');
+      )!;
+      // The main process fetches icons in the page partition, not the shell.
+      const privateSession = (
+        privateWindow.contentView.children[0] as Electron.WebContentsView
+      ).webContents.session;
+      if (
+        privateSession.isPersistent() ||
+        privateWindow.webContents.session.isPersistent()
+      )
+        throw new Error('Private window uses persistent storage');
+      session
+        .fromPartition('persist:drift')
+        .webRequest.onCompleted(({ url }) => requests.regular.push(url));
       privateSession.webRequest.onCompleted(({ url }) =>
         requests.private.push(url),
       );

@@ -5,12 +5,15 @@ export interface SavedLogin {
   password: string;
 }
 export interface PasswordList {
+  windowsHello: boolean | null;
+  verificationError?: string;
   logins: { id: string; origin: string; username: string }[];
   never: string[];
   error: string | null;
 }
 export type PasswordCommand =
   | { type: 'list' }
+  | { type: 'windows-hello'; enabled: boolean }
   | { type: 'delete'; id: string }
   | { type: 'allow'; origin: string };
 
@@ -38,7 +41,17 @@ export function secureLoginOrigin(url: string): string | null {
     : null;
 }
 export function parseVault(json: string): SavedLogin[] {
-  const value: unknown = JSON.parse(json);
+  return parseStoredVault(json).logins;
+}
+export function parseStoredVault(json: string) {
+  const data: unknown = JSON.parse(json);
+  const windowsHello =
+    !!data &&
+    typeof data === 'object' &&
+    'windowsHello' in data &&
+    data.windowsHello === true &&
+    'logins' in data;
+  const value: unknown = windowsHello ? data.logins : data;
   if (
     !Array.isArray(value) ||
     !value.every(
@@ -53,11 +66,17 @@ export function parseVault(json: string): SavedLogin[] {
     )
   )
     throw new Error('Invalid password vault');
-  return value as SavedLogin[];
+  return { logins: value as SavedLogin[], windowsHello };
 }
 export function parsePasswordCommand(value: unknown): PasswordCommand {
   const v = value as Partial<{ type: string; id: unknown; origin: unknown }>;
   if (v?.type === 'list') return { type: 'list' };
+  if (
+    v?.type === 'windows-hello' &&
+    'enabled' in v &&
+    typeof v.enabled === 'boolean'
+  )
+    return { type: 'windows-hello', enabled: v.enabled };
   if (v?.type === 'delete' && text(v.id, 64))
     return { type: 'delete', id: v.id };
   if (v?.type === 'allow' && text(v.origin, 2048))

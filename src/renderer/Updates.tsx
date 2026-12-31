@@ -26,7 +26,7 @@ export default function Updates() {
     ? 'Checking version…'
     : {
         unsupported:
-          'Updates install automatically in the Windows installer build. The portable build is updated by downloading a new release.',
+          'Automatic updates are off for this build. Install updates manually from a trusted source.',
         idle: 'Drift checks for updates automatically.',
         checking: 'Checking for updates…',
         latest: 'Drift is up to date.',

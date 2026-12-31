@@ -59,10 +59,16 @@ export function ExtensionActions({
   alignment: 'bottom left' | 'bottom right';
 }) {
   const [actions, setActions] = useState<ActionState | null>(null);
-  const available = !!state.extensions?.available;
+  // No browser-action IPC or retained tab metadata for an empty toolbar.
+  const available =
+    !!state.extensions?.available &&
+    state.extensions.extensions.some((extension) => !extension.hidden);
   useEffect(() => {
     const api = window.browserAction;
-    if (!api || !available) return;
+    if (!api || !available) {
+      setActions(null);
+      return;
+    }
     let live = true;
     const update = (next: ActionState) => {
       if (live) setActions(next);
@@ -79,7 +85,7 @@ export function ExtensionActions({
       api.removeObserver(PARTITION);
     };
   }, [available]);
-  if (!state.extensions || !actions) return null;
+  if (!available || !state.extensions || !actions) return null;
   const shown = state.extensions.extensions.filter((e) => !e.hidden);
   const visible = actions.actions.filter((a) =>
     shown.some((e) => e.id === a.id),

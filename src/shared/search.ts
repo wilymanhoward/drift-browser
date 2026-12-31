@@ -1,13 +1,42 @@
+import { NEW_TAB_URL } from './navigation';
+
 export interface SearchEntry {
   id: string;
   kind: 'tab' | 'bookmark' | 'history' | 'command';
   title: string;
   url: string;
 }
+// Entries arrive in tab, bookmark, history, command order. Only collapse
+// duplicates before typing so specific tabs and URL variants remain searchable.
+export function initialSuggestions(entries: SearchEntry[]): SearchEntry[] {
+  const urls = new Set<string>();
+  const visits = new Set<string>();
+  const results: SearchEntry[] = [];
+  for (const entry of entries) {
+    if (entry.url === NEW_TAB_URL) continue;
+    if (entry.url) {
+      if (urls.has(entry.url)) continue;
+      urls.add(entry.url);
+      if (entry.kind === 'history') {
+        const key = JSON.stringify([
+          entry.title,
+          entry.url.split(/[?#]/, 1)[0],
+        ]);
+        if (visits.has(key)) continue;
+        visits.add(key);
+      }
+    }
+    results.push(entry);
+    if (results.length === 12) break;
+  }
+  return results;
+}
 export function fuzzyScore(query: string, text: string): number {
-  const needle = query.trim().toLowerCase();
-  const haystack = text.toLowerCase();
+  return score(query.trim().toLowerCase(), text);
+}
+function score(needle: string, text: string) {
   if (!needle) return 1;
+  const haystack = text.toLowerCase();
   if (haystack === needle) return 1000;
   const substring = haystack.indexOf(needle);
   if (substring >= 0) return 500 - Math.min(substring, 399);
@@ -25,14 +54,22 @@ export function searchEntries(
   entries: SearchEntry[],
   query: string,
 ): SearchEntry[] {
-  return entries
-    .map((entry, index) => ({
-      entry,
-      index,
-      score: fuzzyScore(query, `${entry.title} ${entry.url}`),
-    }))
-    .filter((item) => item.score >= 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, 12)
-    .map((item) => item.entry);
+  const needle = query.trim().toLowerCase();
+  if (!needle) return entries.slice(0, 12);
+  // Keep just the visible matches. Equal scores stay in source order.
+  const matches: SearchEntry[] = [];
+  const scores: number[] = [];
+  for (const entry of entries) {
+    const rank = score(needle, `${entry.title} ${entry.url}`);
+    if (rank < 0 || (scores.length === 12 && rank <= scores[11])) continue;
+    let i = Math.min(scores.length, 11);
+    while (i > 0 && rank > scores[i - 1]) {
+      scores[i] = scores[i - 1];
+      matches[i] = matches[i - 1];
+      i--;
+    }
+    scores[i] = rank;
+    matches[i] = entry;
+  }
+  return matches;
 }

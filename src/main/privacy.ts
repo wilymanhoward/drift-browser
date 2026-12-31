@@ -1,11 +1,14 @@
 import { app, dialog, ipcMain, utilityProcess, webContents } from 'electron';
-import type { BrowserWindow, Session, WebContents } from 'electron';
-import type Store from 'electron-store';
-import {
-  ElectronBlocker,
-  fromElectronDetails,
-} from '@ghostery/adblocker-electron';
-import { readFile, writeFile, mkdir, rename, stat } from 'node:fs/promises';
+import type {
+  BrowserWindow,
+  IpcMainEvent,
+  Session,
+  WebContents,
+} from 'electron';
+import Store from './profile-store';
+import { FiltersEngine, Request as FilterRequest } from '@ghostery/adblocker';
+import { readFile, mkdir, rename, stat, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { DEFAULT_PRIVACY } from '../shared/privacy';
 import type {
@@ -14,6 +17,7 @@ import type {
   PrivacyCommand,
 } from '../shared/privacy';
 import { isAppURL, isWebURL } from '../shared/navigation';
+import { secureLoginOrigin } from '../shared/passwords';
 import { enableCosmetics } from './cosmetics';
 import { getDomain } from 'tldts';
 import {
@@ -42,8 +46,32 @@ const REMOTE = [
   'ublock-origin/unbreak.txt',
 ];
 const REFRESH = 86400000;
-let engine: ElectronBlocker;
-let bundledResources: ElectronBlocker['resources'];
+let engine: FiltersEngine;
+let engineBytes: Uint8Array | undefined;
+// The rule indexes are views into the serialized buffer. All lookups are
+// synchronous and fetch the current engine. After a successful swap only
+// decoded resource strings survive, so we can release the old indexes now.
+function activateFilters(next: FiltersEngine, bytes: Uint8Array) {
+  const old = engineBytes;
+  engine = next;
+  engineBytes = bytes;
+  if (
+    old &&
+    old.buffer instanceof ArrayBuffer &&
+    'transfer' in old.buffer &&
+    typeof old.buffer.transfer === 'function' &&
+    old.buffer !== bytes.buffer &&
+    old.byteOffset === 0 &&
+    old.byteLength === old.buffer.byteLength
+  ) {
+    try {
+      old.buffer.transfer(0);
+    } catch {
+      // Some host buffers cannot be detached. Leave those to normal GC.
+    }
+  }
+}
+let bundledResources: FiltersEngine['resources'];
 let updatedAt = 0;
 let filterError: string | null = null;
 let refreshing: Promise<void> | null = null;
@@ -69,23 +97,25 @@ export async function loadFilters() {
   const snapshot = JSON.parse(
     await readFile(path.join(bundled, 'full-engine.json'), 'utf8'),
   ) as { updatedAt: number };
-  // Loaded once: the bundled engine supplies the scriptlets, and is the
-  // engine itself when there's no usable cache.
-  const fallback = ElectronBlocker.deserialize(
-    await readFile(path.join(bundled, 'full-engine.bin')),
-  );
-  bundledResources = fallback.resources;
   try {
-    engine = ElectronBlocker.deserialize(await readFile(cached));
-    // A cache written by an older Drift may hold downloaded scriptlets.
-    engine.resources = bundledResources;
-    updatedAt = (await stat(cached)).mtimeMs;
-    if (updatedAt < snapshot.updatedAt || !engine.resources.scriptlets.length)
-      throw new Error('Incomplete or superseded filters');
+    const modified = (await stat(cached)).mtimeMs;
+    if (modified < snapshot.updatedAt) throw new Error('Superseded filters');
+    const resources = FiltersEngine.deserialize(
+      await readFile(path.join(__dirname, 'filter-resources.bin')),
+    ).resources;
+    if (!resources.scriptlets.length) throw new Error('Missing scriptlets');
+    const bytes = await readFile(cached);
+    const restored = FiltersEngine.deserialize(bytes);
+    // Never use scriptlets from the writable cache, including older versions.
+    restored.resources = resources;
+    activateFilters(restored, bytes);
+    updatedAt = modified;
   } catch {
-    engine = fallback;
+    const bytes = await readFile(path.join(bundled, 'full-engine.bin'));
+    activateFilters(FiltersEngine.deserialize(bytes), bytes);
     updatedAt = snapshot.updatedAt;
   }
+  bundledResources = engine.resources;
   const update = () => {
     if (Date.now() - updatedAt >= REFRESH)
       void refreshFilters().catch(() => undefined);
@@ -97,27 +127,23 @@ export function refreshFilters(): Promise<void> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     const cached = path.join(app.getPath('userData'), 'filters/engine.bin');
+    const pending = `${cached}.${randomUUID()}.tmp`;
     try {
-      const download = async (file: string) => {
-        const response = await fetch(`${MIRROR}/${file}`, {
-          signal: AbortSignal.timeout(30000),
-        });
-        if (!response.ok) throw new Error('Filter download failed');
-        return response.text();
-      };
-      const text = await Promise.all(REMOTE.map(download));
-      if (text.some((body) => body.length < 1000 || /^\s*</.test(body)))
-        throw new Error('Invalid filter list');
-      const next = ElectronBlocker.deserialize(await parseInWorker(text));
+      await parseInWorker(
+        REMOTE.map((file) => `${MIRROR}/${file}`),
+        pending,
+      );
+      const bytes = await readFile(pending);
+      const next = FiltersEngine.deserialize(bytes);
       next.resources = bundledResources;
       if (!next.resources.scriptlets.length)
         throw new Error('Missing scriptlets');
-      await writeFile(`${cached}.tmp`, next.serialize());
-      await rename(`${cached}.tmp`, cached);
-      engine = next;
+      await rename(pending, cached);
+      activateFilters(next, bytes);
       updatedAt = Date.now();
       filterError = null;
     } catch {
+      await unlink(pending).catch(() => undefined);
       filterError =
         'Filter updates failed; the last working bundled or cached rules remain active.';
       throw new Error(filterError);
@@ -127,9 +153,8 @@ export function refreshFilters(): Promise<void> {
   })();
   return refreshing;
 }
-// Parses filter lists in a utility process and returns the serialized engine.
-function parseInWorker(lists: string[]) {
-  return new Promise<Uint8Array>((resolve, reject) => {
+function parseInWorker(urls: string[], output: string) {
+  return new Promise<void>((resolve, reject) => {
     const worker = utilityProcess.fork(
       path.join(__dirname, 'filter-worker.cjs'),
       [],
@@ -137,29 +162,36 @@ function parseInWorker(lists: string[]) {
     );
     const timer = setTimeout(() => worker.kill(), 120000);
     let done = false;
-    worker.once('message', ({ engine }: { engine: Uint8Array | null }) => {
+    worker.once('message', (written: unknown) => {
       done = true;
       clearTimeout(timer);
       worker.kill();
-      if (engine) resolve(engine);
+      if (written === true) resolve();
       else reject(new Error('Filter parse failed'));
     });
     worker.once('exit', () => {
       clearTimeout(timer);
       if (!done) reject(new Error('Filter worker stopped'));
     });
-    worker.postMessage(lists);
+    worker.postMessage({ urls, output });
   });
 }
 export function cleanTracking(url: string): string {
   if (!isWebURL(url)) return url;
-  const value = new URL(url);
-  for (const key of [...value.searchParams.keys()])
+  return stripTracking(new URL(url));
+}
+// Network requests have already passed isWebURL. Reuse their URL for
+// redirects and only allocate a deletion list when a tracker is present.
+function stripTracking(value: URL): string {
+  if (!value.search) return value.href;
+  let remove: Set<string> | undefined;
+  for (const key of value.searchParams.keys())
     if (
       /^utm_/i.test(key) ||
       /^(fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid)$/i.test(key)
     )
-      value.searchParams.delete(key);
+      (remove ??= new Set()).add(key);
+  if (remove) for (const key of remove) value.searchParams.delete(key);
   return value.href;
 }
 export function localHost(host: string): boolean {
@@ -177,6 +209,11 @@ const SILENT_PERMISSIONS: string[] = [
 ];
 // After this many blocked prompts a page gets no more until it navigates.
 const PROMPT_LIMIT = 3;
+// Use the same HTTPS / local development boundary as credential filling.
+// The requester and the page embedding it both need a secure origin.
+export function permissionOriginsAllowed(requester: string, top: string) {
+  return !!secureLoginOrigin(requester) && !!secureLoginOrigin(top);
+}
 export function permissionLabel(
   permission: string,
   mediaTypes?: ('video' | 'audio')[],
@@ -229,13 +266,13 @@ export class PrivacyController {
   private lifetime = 0;
   private statsStore: Store<{ blocked: unknown }> | null = null;
   private statsTimer: ReturnType<typeof setTimeout> | undefined;
-  private countTimer: ReturnType<typeof setTimeout> | undefined;
   private upgrades = new Map<number, string>();
   private failed = new Map<number, string>();
   private grants = new Map<number, Set<string>>();
   // Prompts a page has had blocked, so a page cannot ask in a loop.
   private dismissed = new Map<number, Map<string, number>>();
   private active = true;
+  private detach?: () => void;
   // Partitioned cookies set on third-party requests, by "page-site cookie-site".
   private partitioned = new Map<string, Map<string, string>>();
   constructor(
@@ -245,11 +282,15 @@ export class PrivacyController {
     private privateWindow: boolean,
     private changed: () => void,
     private warning: (id: number) => void,
+    private confirmExternal: (
+      page: WebContents,
+      origin: string,
+      target: string,
+    ) => Promise<boolean> = async () => false,
   ) {}
   async load() {
     if (!this.privateWindow) {
       try {
-        const { default: Store } = await import('electron-store');
         const store = new Store<{ privacy: unknown }>({ name: 'privacy' });
         this.settings = parse(store.get('privacy'));
         this.store = store;
@@ -334,7 +375,7 @@ export class PrivacyController {
     // Service workers and other contexts without a session UA fall back here.
     app.userAgentFallback = cleanChromeUserAgent(app.userAgentFallback);
     const signInAgent = firefoxUserAgent();
-    enableCosmetics(
+    const removeCosmetics = enableCosmetics(
       session,
       () => engine,
       (url) => {
@@ -352,8 +393,8 @@ export class PrivacyController {
         callback({});
         return;
       }
-      const url = cleanTracking(details.url);
-      const parsed = new URL(url);
+      const parsed = new URL(details.url);
+      const url = stripTracking(parsed);
       if (url !== details.url) {
         callback({ redirectURL: url });
         return;
@@ -370,17 +411,34 @@ export class PrivacyController {
         callback({ redirectURL: parsed.href });
         return;
       }
-      const site = (() => {
+      // Reading the current page crosses the native boundary. This is
+      // needed here only when there are site-specific exceptions.
+      const filterable = details.resourceType !== 'mainFrame';
+      let disabled = false;
+      if (filterable && this.settings.disabledSites.length) {
+        let site = parsed.hostname;
         try {
-          return new URL(top(details.webContentsId)).hostname;
+          const current = top(details.webContentsId);
+          if (current) site = new URL(current).hostname;
         } catch {
-          return parsed.hostname;
+          // Keep the request hostname when the page has no valid URL yet.
         }
-      })();
+        disabled = this.settings.disabledSites.includes(site);
+      }
+      // Drift owns the Electron listeners and cosmetic preload. Use the
+      // core engine directly and keep its default tab ID for worker requests.
       const result =
-        details.resourceType !== 'mainFrame' &&
-        !this.settings.disabledSites.includes(site)
-          ? engine.match(fromElectronDetails(details))
+        filterable && !disabled
+          ? engine.match(
+              FilterRequest.fromRawDetails({
+                requestId: String(details.id),
+                tabId: details.webContentsId ?? 0,
+                sourceUrl: details.referrer,
+                type: details.resourceType || 'other',
+                url: details.url,
+                _originalRequestDetails: details,
+              }),
+            )
           : null;
       const blocked = !!result && (result.match || !!result.redirect);
       if (blocked) {
@@ -389,21 +447,20 @@ export class PrivacyController {
           (this.counts.get(details.webContentsId ?? -1) || 0) + 1,
         );
         this.lifetime++;
-        clearTimeout(this.statsTimer);
-        this.statsTimer = setTimeout(() => {
-          try {
-            this.statsStore?.set('blocked', this.lifetime);
-          } catch {
-            /* Statistics are best-effort. */
-          }
-        }, 2000);
-        // An ad-heavy page blocks dozens of requests at once; each update
-        // resends every tab to every window, so the count updates at most
-        // four times a second.
-        this.countTimer ??= setTimeout(() => {
-          this.countTimer = undefined;
-          this.changed();
-        }, 250);
+        if (this.statsStore) {
+          if (this.statsTimer) this.statsTimer.refresh();
+          else
+            this.statsTimer = setTimeout(() => {
+              this.statsTimer = undefined;
+              try {
+                this.statsStore?.set('blocked', this.lifetime);
+              } catch {
+                /* Statistics are best-effort. */
+              }
+            }, 2000);
+        }
+        // Shields reads counters on demand. BrowserState has no counter, so
+        // publishing every window here only redraws unrelated tabs.
       }
       // Redirects swap ad scripts for harmless stubs so players keep working.
       callback(
@@ -437,27 +494,27 @@ export class PrivacyController {
       details.webContentsId
         ? top(details.webContentsId)
         : (details.referrer ?? '');
-    const thirdParty = (details: Request) => {
-      if (!this.active || details.resourceType === 'mainFrame') return false;
+    // Resolve the top page and both domains once per cookie operation.
+    // Never cache across callbacks: the page may navigate in between.
+    const thirdPartyJar = (details: Request) => {
+      if (!this.active || details.resourceType === 'mainFrame') return null;
       const page = pageOf(details);
       // On even where ad blocking is off for the site, as the Shields panel says.
-      return (
-        isWebURL(page) &&
-        // Not isWebURL: its length cap would let a very long address through.
-        /^https?:/i.test(details.url) &&
-        siteOf(page) !== siteOf(details.url)
-      );
+      // The request URL may exceed isWebURL's length cap.
+      if (!/^https?:/i.test(details.url) || !isWebURL(page)) return null;
+      const owner = siteOf(page);
+      const site = siteOf(details.url);
+      return owner === site ? null : `${owner} ${site}`;
     };
-    const jarId = (details: Request) =>
-      `${siteOf(pageOf(details))} ${siteOf(details.url)}`;
     // Keeps only the pairs Drift saw this site set here.
     const keep = (id: string, cookies: string) => {
       const jar = this.partitioned.get(id);
+      if (!jar) return '';
       return cookies
         .split(/;\s*/)
         .filter((pair) => {
           const [name, value] = split(pair);
-          return jar?.get(name) === value;
+          return jar.get(name) === value;
         })
         .join('; ');
     };
@@ -469,16 +526,25 @@ export class PrivacyController {
       this.partitioned.set(id, jar);
       // shortcut: kept in memory for this run only, so after a restart an embed
       // starts without its earlier partitioned cookies; persist if that matters.
-      for (const old of [...this.partitioned.keys()].slice(0, -2000))
-        this.partitioned.delete(old);
+      if (this.partitioned.size > 2000) {
+        const oldest = this.partitioned.keys().next();
+        if (!oldest.done) this.partitioned.delete(oldest.value);
+      }
       const [name, value] = split(cookie.split(';')[0]);
       jar.set(name, value);
       return /;\s*partitioned\s*(;|$)/i.test(cookie)
         ? cookie
         : `${cookie}; Partitioned`;
     };
-    const header = (headers: Record<string, unknown>, name: string) =>
-      Object.keys(headers).find((key) => key.toLowerCase() === name);
+    const header = (headers: Record<string, unknown>, name: string) => {
+      for (const key in headers)
+        if (
+          key.length === name.length &&
+          key.toLowerCase() === name &&
+          Object.hasOwn(headers, key)
+        )
+          return key;
+    };
     const split = (pair: string) => {
       const at = pair.indexOf('=');
       return at < 0
@@ -490,11 +556,12 @@ export class PrivacyController {
         ? signInHeaders(details.requestHeaders, signInAgent)
         : details.requestHeaders;
       const key = header(requestHeaders, 'cookie');
-      if (key && thirdParty(details)) {
+      const id = key && thirdPartyJar(details);
+      if (key && id) {
         // Electron cannot say which jar a cookie came from, so only the
         // partitioned cookies Drift saw this site set here may go along.
         // Its first-party cookies, and any from before this protection, stay off.
-        const kept = keep(jarId(details), requestHeaders[key]);
+        const kept = keep(id, requestHeaders[key]);
         if (kept) requestHeaders[key] = kept;
         else delete requestHeaders[key];
       }
@@ -504,11 +571,11 @@ export class PrivacyController {
       const key =
         details.responseHeaders &&
         header(details.responseHeaders, 'set-cookie');
-      if (!key || !thirdParty(details)) {
+      const id = key && thirdPartyJar(details);
+      if (!key || !id) {
         callback({});
         return;
       }
-      const id = jarId(details);
       const responseHeaders = { ...details.responseHeaders! };
       responseHeaders[key] = responseHeaders[key].map((cookie) =>
         remember(id, cookie),
@@ -521,7 +588,9 @@ export class PrivacyController {
       type: 'frame',
       filePath: path.join(__dirname, '../preload/cookies.cjs'),
     });
-    ipcMain.on('drift:frame-cookie', (event, op: unknown, value: unknown) => {
+    const frameCookie = (event: IpcMainEvent, op: unknown, value: unknown) => {
+      // Only the owning session can answer a synchronous cookie query.
+      if (event.sender.session !== session) return;
       const sender = event.senderFrame;
       const frame: Request = {
         // An about:blank or srcdoc frame shares its creator's cookies.
@@ -531,23 +600,32 @@ export class PrivacyController {
         resourceType: 'subFrame',
         webContentsId: event.sender.id,
       };
-      event.returnValue =
-        typeof value !== 'string' ||
-        event.sender.session !== session ||
-        !thirdParty(frame)
-          ? null
-          : op === 'set'
-            ? remember(jarId(frame), value)
-            : op === 'get'
-              ? keep(jarId(frame), value)
-              : '';
-    });
+      if (typeof value !== 'string') {
+        event.returnValue = null;
+        return;
+      }
+      const id = thirdPartyJar(frame);
+      event.returnValue = !id
+        ? null
+        : op === 'set'
+          ? remember(id, value)
+          : op === 'get'
+            ? keep(id, value)
+            : '';
+    };
+    ipcMain.on('drift:frame-cookie', frameCookie);
+    this.detach = () => {
+      ipcMain.removeListener('drift:frame-cookie', frameCookie);
+      removeCosmetics();
+      if (this.privateWindow) retirePartition(session);
+    };
     session.setPermissionCheckHandler(
       (page, permission, origin) =>
         !!page &&
         !this.settings.deniedPermissions[origin]?.includes(permission) &&
         ((SILENT_PERMISSIONS.includes(permission) && isWebURL(page.getURL())) ||
-          !!this.grants.get(page.id)?.has(`${origin}|${permission}`)),
+          (!!this.grants.get(page.id)?.has(`${origin}|${permission}`) &&
+            permissionOriginsAllowed(origin, page.mainFrame.origin))),
     );
     session.setPermissionRequestHandler(
       (page, permission, callback, details) => {
@@ -579,7 +657,7 @@ export class PrivacyController {
             'camera',
             'microphone',
           ].includes(permission) ||
-          !isWebURL(origin) ||
+          !permissionOriginsAllowed(origin, page.mainFrame.origin) ||
           // Like Chrome, frames from another site (Gmail's hidden Meet frame) cannot ask for notifications.
           (permission === 'notifications' &&
             !details.isMainFrame &&
@@ -677,26 +755,17 @@ export class PrivacyController {
     target: string | undefined,
   ) {
     if (!isWebURL(origin) || !target || !isAppURL(target)) return false;
-    const scheme = new URL(target).protocol.slice(0, -1).toLowerCase();
     const key = `${origin}|openExternal`;
     if ((this.dismissed.get(page.id)?.get(key) ?? 0) >= PROMPT_LIMIT)
       return false;
-    const { response } = await dialog.showMessageBox(this.windowFor(page), {
-      type: 'question',
-      title: 'Open in another app',
-      message: `${origin} wants to open a ${scheme}: link in another app.`,
-      detail: target.length > 300 ? `${target.slice(0, 300)}…` : target,
-      buttons: ['Cancel', 'Open'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    });
-    if (response !== 1) {
+    const approved = await this.confirmExternal(page, origin, target);
+    if (page.isDestroyed()) return false;
+    if (!approved) {
       const counts = this.dismissed.get(page.id) || new Map<string, number>();
       counts.set(key, (counts.get(key) ?? 0) + 1);
       this.dismissed.set(page.id, counts);
     }
-    return response === 1 && !page.isDestroyed();
+    return approved;
   }
   command(input: unknown, id: number, url: string) {
     if (!input || typeof input !== 'object')
@@ -779,12 +848,28 @@ export class PrivacyController {
   }
   dispose() {
     this.active = false;
+    this.detach?.();
+    this.detach = undefined;
+    this.partitioned.clear();
     clearTimeout(this.statsTimer);
-    clearTimeout(this.countTimer);
     try {
       this.statsStore?.set('blocked', this.lifetime);
     } catch {
       /* Statistics are best-effort. */
     }
   }
+}
+
+// Electron can retain the partition beyond the last private window.
+// Deny late requests without retaining any profile data.
+function retirePartition(session: Session) {
+  session.webRequest.onBeforeRequest((_details, callback) =>
+    callback({ cancel: true }),
+  );
+  session.webRequest.onBeforeSendHeaders(null);
+  session.webRequest.onHeadersReceived(null);
+  session.setPermissionCheckHandler(() => false);
+  session.setPermissionRequestHandler((_page, _permission, callback) =>
+    callback(false),
+  );
 }

@@ -54,6 +54,7 @@ export function parseWorkspace(input: unknown): WorkspaceCommand {
   return v as unknown as WorkspaceCommand;
 }
 export interface DownloadState {
+  timestamp: number;
   id: string;
   name: string;
   received: number;
@@ -65,14 +66,23 @@ export interface DownloadState {
   resumable: boolean;
   done: boolean;
 }
-export type DownloadCommand = {
-  id: string;
-  type: 'pause' | 'resume' | 'cancel' | 'reveal' | 'remove' | 'drag' | 'open';
-};
+export type DownloadCommand =
+  | { type: 'clear-finished' }
+  | {
+      id: string;
+      type:
+        'pause' | 'resume' | 'cancel' | 'reveal' | 'remove' | 'drag' | 'open';
+    };
 export function parseDownload(input: unknown): DownloadCommand {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new Error('Invalid download command');
-  const v = input as DownloadCommand;
+  if (
+    'type' in input &&
+    input.type === 'clear-finished' &&
+    Object.keys(input).length === 1
+  )
+    return { type: 'clear-finished' };
+  const v = input as Exclude<DownloadCommand, { type: 'clear-finished' }>;
   if (
     Object.keys(v).some((k) => !['id', 'type'].includes(k)) ||
     typeof v.id !== 'string' ||

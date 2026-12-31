@@ -1,3 +1,4 @@
+import { isolatedPreferences } from './web-preferences';
 import { WebContentsView, app, shell } from 'electron';
 import type { BrowserWindow, Rectangle } from 'electron';
 
@@ -13,8 +14,8 @@ const POPUP_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <style id="theme"></style><style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;overflow:hidden}
-body{font:13px/1.35 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${PAD}px}
-.card{width:${WIDTH}px;padding:10px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #1e14502e;animation:enter .16s ease-out}
+body{font:13px/1.35 'Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${PAD}px}
+.card{width:${WIDTH}px;padding:10px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;animation:enter .16s ease-out}
 body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
 @keyframes enter{from{opacity:0;transform:translateY(-4px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){.card{animation:none}}
@@ -23,19 +24,20 @@ body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22
 .head span{flex:1}
 button{font:inherit;color:inherit;border:0;margin:0;cursor:default;background:transparent}
 button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:-2px}
-.close{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;color:var(--muted)}
+.close{display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radius);color:var(--muted)}
 .close:hover{background:var(--hover);color:var(--text)}
-.file{display:flex;align-items:center;gap:10px;padding:8px;border-radius:calc(var(--radius) - 4px);background:var(--input-bg);cursor:grab}
+.file{display:flex;align-items:center;gap:10px;padding:8px;border-radius:var(--radius);background:var(--input-bg);cursor:grab}
 .file img{width:32px;height:32px;flex:none}
 .who{display:grid;min-width:0}
-.name{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name:hover{text-decoration:underline}
+.name{padding:0;cursor:pointer;text-align:left;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{color:var(--muted);font-size:11px}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
-.text-button{min-height:30px;padding:5px 12px;border-radius:8px;background:var(--input-bg);font-weight:500}
+.text-button{min-height:30px;padding:5px 12px;border-radius:var(--radius);background:var(--input-bg);font-weight:500}
 .text-button:hover{background:color-mix(in srgb,var(--input-bg),var(--text) 6%)}
 </style></head><body><div class="card" role="status">
 <div class="head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Download complete</span><button class="close" id="close" aria-label="Close">✕</button></div>
-<div class="file" id="file" draggable="true" title="Drag into another app or onto a page"><img id="icon" alt=""><span class="who"><span class="name" id="name"></span><span class="hint" id="hint"></span></span></div>
+<div class="file" id="file" draggable="true" title="Drag into another app or onto a page"><img id="icon" alt=""><span class="who"><button class="name" id="name"></button><span class="hint" id="hint"></span></span></div>
 <div class="actions"><button class="text-button" id="open">Open</button><button class="text-button" id="show">Show in folder</button></div>
 </div><script>
 let pick = null, timer = 0;
@@ -47,7 +49,7 @@ document.body.onmouseenter = () => clearTimeout(timer);
 document.body.onmouseleave = later;
 document.getElementById('close').onclick = () => choose('close');
 document.getElementById('show').onclick = () => choose('show');
-document.getElementById('open').onclick = () => choose('open');
+document.getElementById('name').onclick = document.getElementById('open').onclick = () => choose('open');
 document.getElementById('file').ondragstart = (e) => { e.preventDefault(); choose('drag'); };
 window.render = (d) => {
   choose('replaced');
@@ -70,8 +72,7 @@ export interface FinishedDownload {
   size: string;
   // The saved file, checked again at use, since it may have moved.
   file: () => string;
-  // Offered for files Drift can show itself (PDFs).
-  open?: () => void;
+  open?: () => void | Promise<void>;
 }
 
 export class DownloadPopup {
@@ -83,9 +84,7 @@ export class DownloadPopup {
     if (this.view && !this.view.webContents.isDestroyed()) return this.view;
     const view = new WebContentsView({
       webPreferences: {
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
+        ...isolatedPreferences,
       },
     });
     view.setBackgroundColor('#00000000');
@@ -155,7 +154,7 @@ export class DownloadPopup {
     try {
       const file = download.file();
       if (action === 'show') shell.showItemInFolder(file);
-      else if (action === 'open') download.open?.();
+      else if (action === 'open') await download.open?.();
       // Hidden only after the drop, so the drag keeps its source.
       else if (action === 'drag')
         view.webContents.startDrag({ file, icon: await app.getFileIcon(file) });

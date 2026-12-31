@@ -1,4 +1,4 @@
-import type Store from 'electron-store';
+import Store from './profile-store';
 import { isWebURL } from '../shared/navigation';
 
 export interface Essential {
@@ -15,8 +15,7 @@ export class Essentials {
   constructor(private changed: () => void) {}
   async load() {
     try {
-      const { default: ElectronStore } = await import('electron-store');
-      const store = new ElectronStore<{ essentials: unknown }>({
+      const store = new Store<{ essentials: unknown }>({
         name: 'essentials',
       });
       const raw = store.get('essentials');
@@ -44,6 +43,19 @@ export class Essentials {
       !!tab.essentialId ||
       (tab.pinned === true && this.list.some((e) => e.url === tab.url))
     );
+  }
+  // Reorder only the slots represented in this workspace.
+  reorder(ids: string[]) {
+    const byId = new Map(this.list.map((item) => [item.id, item]));
+    const order = new Set(ids);
+    if (order.size !== ids.length || ids.some((id) => !byId.has(id))) return;
+    let index = 0;
+    const next = this.list.map((item) =>
+      order.has(item.id) ? byId.get(ids[index++])! : item,
+    );
+    if (next.every((item, i) => item === this.list[i])) return;
+    this.list = next;
+    this.save();
   }
   remove(id: string) {
     if (!this.list.some((e) => e.id === id)) return;

@@ -1,4 +1,4 @@
-import type Store from 'electron-store';
+import Store from './profile-store';
 import { BackgroundSave } from './background-save';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -105,13 +105,14 @@ export class BrowserLibrary {
   constructor(private changed: () => void) {}
   async load() {
     try {
-      const { default: ElectronStore } = await import('electron-store');
-      const store = new ElectronStore<{ library: unknown }>({
+      const store = new Store<{ library: unknown }>({
         name: 'library',
       });
       const raw = store.get('library');
       const parsed = raw === undefined ? this.value : parseLibrary(raw);
       if (!parsed) throw new Error('Invalid saved library.');
+      // Normalize older files once. Visits can then update a single entry.
+      parsed.history.sort((a, b) => b.lastVisited - a.lastVisited);
       this.value = parsed;
       this.store = store;
       this.saver = new BackgroundSave(store.path);
@@ -130,20 +131,31 @@ export class BrowserLibrary {
   }
   visit(url: string, title: string, increment: boolean) {
     if (!isWebURL(url)) return;
-    const previous = this.value.history.find((item) => item.url === url);
-    if (!increment && !previous) return;
-    const entry = {
-      url,
-      title: title.slice(0, 1024) || url,
-      lastVisited: increment ? Date.now() : previous!.lastVisited,
-      visits: (previous?.visits ?? 0) + (increment ? 1 : 0),
-    };
-    this.value.history = [
-      entry,
-      ...this.value.history.filter((item) => item.url !== url),
-    ]
-      .sort((a, b) => b.lastVisited - a.lastVisited)
-      .slice(0, 5000);
+    const { history } = this.value;
+    const index = history.findIndex((item) => item.url === url);
+    const previous = history[index];
+    const label = (title || url).slice(0, 1024);
+    if (!increment) {
+      if (!previous || previous.title === label) return;
+      history[index] = { ...previous, title: label };
+    } else {
+      const lastVisited = Date.now();
+      if (index >= 0) history.splice(index, 1);
+      // Usually zero. Keep ordering even if the system clock moves back.
+      let position = 0;
+      while (
+        position < history.length &&
+        history[position].lastVisited > lastVisited
+      )
+        position++;
+      history.splice(position, 0, {
+        url,
+        title: label,
+        lastVisited,
+        visits: (previous?.visits ?? 0) + 1,
+      });
+      if (history.length > 5000) history.pop();
+    }
     this.schedule();
   }
   bookmark(command: BookmarkCommand) {

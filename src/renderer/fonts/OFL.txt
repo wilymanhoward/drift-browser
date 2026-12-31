@@ -1,3 +1,4 @@
+Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
 Copyright (c) 2012 Peter S. Baker (https://github.com/psb1558/Junicode-font),

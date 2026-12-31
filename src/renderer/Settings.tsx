@@ -1,13 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import './settings.css';
+import { DownloadHistory } from './Downloads';
+import type { DownloadList } from './useDownloads';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Settings as GeneralIcon,
   Paintbrush,
+  Download,
+  ImagePlus,
   PanelsTopLeft,
   Home,
   Search,
   Shield,
   KeyRound,
+  UserRound,
   Keyboard,
   Code2,
   SlidersHorizontal,
@@ -16,7 +22,13 @@ import {
 } from 'lucide-react';
 import type { BrowserState, BrowserAction } from '../shared/browser';
 import type { Highlight, Settings as Preferences } from '../shared/settings';
-import { HIGHLIGHTS } from '../shared/settings';
+import ColorPicker from './ColorPicker';
+import './dropdowns.css';
+import {
+  HIGHLIGHTS,
+  APPEARANCE_DEFAULTS,
+  PAGE_ZOOM_LEVELS,
+} from '../shared/settings';
 import { SETTINGS_URL } from '../shared/navigation';
 import Workspaces from './Workspaces';
 import Shields from './Shields';
@@ -24,6 +36,62 @@ import Passwords from './Passwords';
 import BrowserImport from './BrowserImport';
 import DefaultBrowser from './DefaultBrowser';
 import Updates from './Updates';
+
+const driftMark =
+  'M2 34a30 30 0 1 1 60 0C33 21 35 46 2 34M3 39C35 51 35 27 61 39A30 30 0 0 1 3 39';
+
+const WallpaperPreview = memo(function WallpaperPreview({
+  mode,
+  wallpaper,
+}: {
+  mode: Preferences['homeBackground'];
+  wallpaper: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="wallpaper-preview"
+      style={
+        mode === 'photo' && wallpaper
+          ? { backgroundImage: `url("${wallpaper}")` }
+          : undefined
+      }
+    >
+      {(mode !== 'photo' || wallpaper) && (
+        <svg
+          viewBox="0 0 160 80"
+          preserveAspectRatio="xMidYMid slice"
+          fill="currentColor"
+        >
+          {mode === 'horizon' && (
+            <>
+              <circle cx="118" cy="56" r="8" fill="var(--highlight)" />
+              <path opacity=".14" d="M0 50 Q65 75 160 50 V80 H0Z" />
+              <path opacity=".18" d="M0 58 Q60 85 160 62 V80 H0Z" />
+            </>
+          )}
+          <path
+            fill="var(--highlight)"
+            transform="translate(55 23) scale(.13)"
+            d={driftMark}
+          />
+          <rect x="66" y="25" width="38" height="4" rx="2" opacity=".68" />
+          <rect
+            x="40"
+            y="35"
+            width="80"
+            height="13"
+            rx="4"
+            fill="var(--surface)"
+            stroke="var(--hairline)"
+          />
+          <circle cx="113" cy="42" r="3" fill="var(--highlight)" />
+        </svg>
+      )}
+      {mode === 'photo' && !wallpaper && <ImagePlus size={20} />}
+    </span>
+  );
+});
 
 function Field({
   label,
@@ -44,16 +112,97 @@ function Field({
     </label>
   );
 }
-export default function Settings({ state }: { state: BrowserState }) {
+function ProfileName() {
+  const [name, setName] = useState('');
+  const [saved, setSaved] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    void window.drift
+      .getProfileName()
+      .then((value) => {
+        if (live) {
+          setName(value);
+          setSaved(value);
+        }
+      })
+      .catch(() => setError('Could not load your name.'));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const save = async (value: string) => {
+    try {
+      await window.drift.setProfileName(value.trim());
+      setName(value.trim());
+      setSaved(value.trim());
+      setFeedback(value.trim() ? 'Name saved.' : 'Name removed.');
+      setError('');
+    } catch {
+      setError('Could not save your name. Try again.');
+    }
+  };
+  return (
+    <form
+      className="profile-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(name);
+      }}
+    >
+      <label htmlFor="profile-name">Greeting name</label>
+      <input
+        id="profile-name"
+        value={name}
+        maxLength={48}
+        disabled={saved === null}
+        placeholder="Your name (optional)"
+        autoComplete="off"
+        onChange={(e) => {
+          setFeedback('');
+          setName(e.target.value);
+        }}
+      />
+      <button
+        className="text-button primary"
+        disabled={saved === null || saved === name.trim()}
+        type="submit"
+      >
+        Save name
+      </button>
+      {saved && (
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => void save('')}
+        >
+          Remove name
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {feedback && <p role="status">{feedback}</p>}
+    </form>
+  );
+}
+export default function Settings({
+  state,
+  downloads,
+}: {
+  state: BrowserState;
+  downloads: DownloadList;
+}) {
   const [draft, setDraft] = useState(state.settings);
   const [error, setError] = useState('');
   // Out-of-range text in a number field, shown until it is fixed or left.
   const [typed, setTyped] = useState<Partial<Record<string, string>>>({});
-  const [category, setCategory] = useState('general');
+  const [category, setCategory] = useState<string>(state.settingsStart);
   const [query, setQuery] = useState('');
+  const [previousAppearance, setPreviousAppearance] = useState<
+    typeof APPEARANCE_DEFAULTS | null
+  >(null);
   const content = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const signature = JSON.stringify(state.settings);
   // The last settings the main process accepted. Each change is applied on top
   // of these, so one invalid field left in the form never blocks the others.
   const saved = useRef(state.settings);
@@ -65,30 +214,65 @@ export default function Settings({ state }: { state: BrowserState }) {
       const next = { ...current };
       for (const key of Object.keys(state.settings) as (keyof Preferences)[])
         if (
-          JSON.stringify(current[key]) === JSON.stringify(previous[key]) ||
-          JSON.stringify(current[key]) === JSON.stringify(state.settings[key])
+          current[key] === previous[key] ||
+          current[key] === state.settings[key] ||
+          (key === 'shortcuts' &&
+            JSON.stringify(current[key]) === JSON.stringify(previous[key]))
         )
           (next as Record<string, unknown>)[key] = state.settings[key];
       return next;
     });
-  }, [signature]);
+  }, [state.settings]);
+  const term = query.trim().toLowerCase().replaceAll('colour', 'color');
   useEffect(() => {
-    content.current?.scrollTo(0, 0);
-  }, [category, query]);
+    const main = content.current;
+    if (!main) return;
+    main.scrollTo(0, 0);
+    if (!term) return;
+    const words = term.split(/\s+/);
+    const matches = Array.from(
+      main.querySelectorAll<HTMLElement>(
+        '.preference-row,.toggle-preference,.visual-modes',
+      ),
+    ).filter((row) => {
+      const text = (
+        (row.dataset.keywords ?? '') +
+        ' ' +
+        row.textContent
+      ).toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+    for (const row of matches) row.setAttribute('data-search-match', '');
+    const first = matches[0];
+    if (
+      first &&
+      first.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom
+    )
+      first.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return () => {
+      for (const row of matches) row.removeAttribute('data-search-match');
+    };
+  }, [category, term]);
   useEffect(() => {
     search.current?.focus();
   }, []);
   const update = async (patch: Partial<Preferences>) => {
+    if (
+      Object.keys(patch).some((key) => Object.hasOwn(APPEARANCE_DEFAULTS, key))
+    )
+      setPreviousAppearance(null);
     setDraft((current) => ({ ...current, ...patch }));
     const next = { ...saved.current, ...patch };
     try {
       await window.drift.settings(next);
       saved.current = next;
       setError('');
+      return true;
     } catch {
       setError(
-        'That change was not saved. Check the value; shortcuts must be valid and unique.',
+        'Could not save this change. Check the value and make sure each shortcut is unique.',
       );
+      return false;
     }
   };
   const tool = async (action: BrowserAction) => {
@@ -105,7 +289,9 @@ export default function Settings({ state }: { state: BrowserState }) {
       setError('');
     } catch {
       setError(
-        'The settings file could not be used. JSON must match the settings schema; images must be PNG, JPEG, or WebP under 3 MB.',
+        mode === 'wallpaper'
+          ? 'Choose a PNG, JPEG, or WebP file under 3 MB.'
+          : 'Could not use that file. Choose a valid Drift settings file or a writable export location.',
       );
     }
   };
@@ -131,7 +317,7 @@ export default function Settings({ state }: { state: BrowserState }) {
             typeof option === 'string' ? [option, option] : option;
           return (
             <option key={value} value={value}>
-              {text}
+              {text[0].toUpperCase() + text.slice(1)}
             </option>
           );
         })}
@@ -144,6 +330,7 @@ export default function Settings({ state }: { state: BrowserState }) {
       | 'expandedWidth'
       | 'radius'
       | 'unloadMinutes'
+      | 'performanceTabLimit'
       | 'maxAwakeTabs',
     label: string,
     min: number,
@@ -178,6 +365,8 @@ export default function Settings({ state }: { state: BrowserState }) {
   const toggle = (
     key:
       | 'glassEffect'
+      | 'reduceGraphicsMemory'
+      | 'preferDedicatedGPU'
       | 'contentInset'
       | 'contentShadow'
       | 'lockCollapsed'
@@ -201,50 +390,141 @@ export default function Settings({ state }: { state: BrowserState }) {
   );
   const sections = [
     {
-      id: 'browser-import',
-      label: 'Import from browser',
-      icon: ImportIcon,
-      description:
-        'Bring bookmarks, compatible preferences and extensions into Drift.',
-      keywords:
-        'import migration browser chrome edge brave vivaldi opera firefox zen chromium bookmarks preferences extensions',
-      body: <BrowserImport privateWindow={state.privateWindow} />,
-    },
-    {
       id: 'general',
       label: 'General',
       icon: GeneralIcon,
-      description: 'Make Drift work the way you browse.',
       keywords:
-        'startup restore session new tab behavior default browser windows links update version',
+        'default page zoom scale size websites readability startup restore session new tab behavior default browser windows links pdf update version',
       body: (
-        <div className="settings-card settings-fields">
-          <DefaultBrowser />
-          <Updates />
-          {choice('startup', 'Startup', [
-            ['restore', 'Restore session'],
-            ['new-tab', 'New tab'],
-          ])}
-          <p className="panel-note">
-            Your preferences save automatically and apply without restarting.
-          </p>
-        </div>
+        <>
+          <div className="settings-card settings-fields">
+            {choice('startup', 'Startup', [
+              ['restore', 'Restore session'],
+              ['new-tab', 'New tab'],
+            ])}
+            <Field
+              label="Default page zoom"
+              hint="Sites with their own zoom keep it. Reset a site’s zoom to use this default."
+            >
+              <select
+                aria-label="Default page zoom"
+                value={draft.defaultZoom}
+                onChange={(e) =>
+                  void update({ defaultZoom: Number(e.target.value) })
+                }
+              >
+                {PAGE_ZOOM_LEVELS.map((percent) => (
+                  <option key={percent} value={percent}>
+                    {percent}%
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <h2>Default apps</h2>
+          <div className="settings-card settings-fields">
+            <DefaultBrowser />
+          </div>
+          <h2>Software update</h2>
+          <div className="settings-card settings-fields">
+            <Updates />
+          </div>
+        </>
+      ),
+    },
+    {
+      id: 'profile',
+      label: 'Profile',
+      icon: UserRound,
+      keywords: 'name personal greeting new tab welcome',
+      description:
+        'Your optional name stays on this device. Drift uses it for greetings on new tabs and leaves it out of private windows and settings exports.',
+      body: state.privateWindow ? (
+        <p>Open a regular Drift window to edit your profile.</p>
+      ) : (
+        <ProfileName />
       ),
     },
     {
       id: 'appearance',
       label: 'Look and feel',
       icon: Paintbrush,
-      description: 'A quieter frame around the web.',
       keywords:
-        'appearance theme dark light black system accent highlight contrast palette ember champagne glacier aurora sunrise color glass transparency density sidebar position width corner radius inset shadow hover toolbar layout zen safari address top bar hide collapsed minimized lock',
+        'appearance performance balance visual mode reduce graphics memory ram hardware acceleration cpu gpu video webgl restore defaults reset theme dark light black system accent highlight contrast palette ember champagne glacier aurora sunrise color glass transparency density sidebar position width corner radius inset shadow hover toolbar layout zen safari address top bar hide collapsed minimized lock',
       body: (
         <>
+          <h2>Visual mode</h2>
+          <div className="settings-card mode-card settings-fields">
+            <div
+              className="visual-modes"
+              role="radiogroup"
+              aria-label="Visual mode"
+            >
+              {(['performance', 'balance', 'appearance'] as const).map(
+                (mode) => (
+                  <label key={mode}>
+                    <input
+                      type="radio"
+                      name="visual-mode"
+                      value={mode}
+                      checked={draft.visualMode === mode}
+                      onChange={() => void update({ visualMode: mode })}
+                    />
+                    <span>{mode[0].toUpperCase() + mode.slice(1)}</span>
+                  </label>
+                ),
+              )}
+            </div>
+            <p className="panel-note" aria-live="polite">
+              {draft.visualMode === 'performance'
+                ? 'No blur or tab previews. Set the tab limit to 0 to disable this mode’s extra limit.'
+                : !draft.glassEffect
+                  ? 'Turn on Glass effect to restore translucency.'
+                  : draft.visualMode === 'balance'
+                    ? 'Light blur with tab previews on hover.'
+                    : 'Stronger blur, brighter edges and previews saved as you switch tabs.'}
+            </p>
+            <p className="panel-note">
+              Restart Drift on Windows to apply changes to graphics and memory
+              use.
+              {draft.visualMode === 'performance' &&
+                ' CPU rendering saves memory but can slow scrolling on graphics-heavy sites.'}
+            </p>
+            {draft.visualMode !== 'appearance' &&
+              navigator.platform.startsWith('Win') &&
+              (state.privateWindow ? (
+                <p className="panel-note">
+                  Change graphics memory use in a regular window.
+                </p>
+              ) : (
+                toggle(
+                  'reduceGraphicsMemory',
+                  'Reduce graphics memory',
+                  'Turns off hardware acceleration in Performance and Balance after restart. Video may use more CPU and some 3D sites may stop working.',
+                )
+              ))}
+            {draft.visualMode === 'balance' &&
+              !state.privateWindow &&
+              !draft.reduceGraphicsMemory &&
+              navigator.platform.startsWith('Win') &&
+              toggle(
+                'preferDedicatedGPU',
+                'Prefer dedicated GPU when plugged in',
+                'Uses video memory to reduce system RAM on supported PCs. Drift checks power at startup. Restart after unplugging to let Windows choose the GPU and save battery.',
+              )}
+            {draft.visualMode === 'performance' &&
+              number(
+                'performanceTabLimit',
+                'Untouched background tabs kept awake',
+                0,
+                50,
+              )}
+          </div>
           <h2>Toolbar</h2>
           <div className="settings-card settings-fields">
             {choice('toolbarLayout', 'Toolbar layout', [
-              ['sidebar', 'Sidebar (Zen)'],
-              ['top', 'Top bar (Safari)'],
+              ['sidebar', 'Sidebar'],
+              ['top', 'Top bar'],
             ])}
             {draft.toolbarLayout === 'top' &&
               toggle(
@@ -256,18 +536,26 @@ export default function Settings({ state }: { state: BrowserState }) {
           <h2>Appearance</h2>
           <div className="settings-card settings-fields">
             {choice('theme', 'Theme', ['system', 'light', 'dark', 'black'])}
-            <Field label="Accent">
-              <input
-                type="color"
-                aria-label="Accent"
+            <div className="preference-row" data-keywords="color">
+              <span>
+                <span className="preference-label">Accent</span>
+                <small>
+                  Button backgrounds, focus outlines and glass tint.
+                </small>
+              </span>
+              <ColorPicker
+                label="Accent"
                 value={draft.accent}
-                onChange={(e) => void update({ accent: e.target.value })}
+                onChange={(accent) => void update({ accent })}
               />
-            </Field>
-            <Field
-              label="Highlight"
-              hint="For progress, switched-on controls and the new tab greeting."
-            >
+            </div>
+            <div className="preference-row palette-row" data-keywords="color">
+              <span>
+                <span className="preference-label">Highlight</span>
+                <small>
+                  Switches, progress indicators and the new tab sun.
+                </small>
+              </span>
               {/* Native radios, so arrow keys and screen readers work as usual. */}
               <div
                 className="highlight-swatches"
@@ -297,16 +585,54 @@ export default function Settings({ state }: { state: BrowserState }) {
                   );
                 })}
               </div>
-            </Field>
-            {toggle(
-              'glassEffect',
-              'Glass effect',
-              'Tinted backdrop and frosted controls. Turn off for an opaque appearance.',
-            )}
+            </div>
+            {draft.visualMode !== 'performance' &&
+              toggle(
+                'glassEffect',
+                'Glass effect',
+                'Use a tinted backdrop and translucent controls.',
+              )}
             {choice('density', 'Density', ['comfortable', 'compact'])}
             {number('radius', 'Corner radius', 0, 20)}
             {toggle('contentInset', 'Inset web content')}
             {toggle('contentShadow', 'Content shadow')}
+            <div className="preference-row">
+              <span>
+                Restore appearance defaults
+                <small>
+                  Keeps your visual mode, toolbar, sidebar and wallpaper.
+                </small>
+              </span>
+              {previousAppearance ? (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => void update(previousAppearance)}
+                >
+                  Undo reset
+                </button>
+              ) : (
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={Object.entries(APPEARANCE_DEFAULTS).every(
+                    ([key, value]) => draft[key as keyof Preferences] === value,
+                  )}
+                  onClick={async () => {
+                    const previous = Object.fromEntries(
+                      Object.keys(APPEARANCE_DEFAULTS).map((key) => [
+                        key,
+                        saved.current[key as keyof Preferences],
+                      ]),
+                    ) as typeof APPEARANCE_DEFAULTS;
+                    if (await update(APPEARANCE_DEFAULTS))
+                      setPreviousAppearance(previous);
+                  }}
+                >
+                  Restore defaults
+                </button>
+              )}
+            </div>
           </div>
           <h2>Sidebar</h2>
           <div className="settings-card settings-fields">
@@ -338,7 +664,7 @@ export default function Settings({ state }: { state: BrowserState }) {
             {toggle(
               'lockCollapsed',
               'Keep sidebar collapsed',
-              'Never expand the sidebar, by hover or by pinning. Turn off to expand it again.',
+              'Disables hover expansion and pinning.',
             )}
           </div>
         </>
@@ -348,23 +674,24 @@ export default function Settings({ state }: { state: BrowserState }) {
       id: 'tabs',
       label: 'Tabs and workspaces',
       icon: PanelsTopLeft,
-      description: 'Keep your browsing spaces organised.',
       keywords:
-        'tab management workspace personal work study icon accent pinned essentials unload sleeping timeout minutes',
+        'tab management workspace personal work study icon accent pinned essentials unload sleeping timeout minutes memory background awake',
       body: (
         <>
           <h2>Tab unloader</h2>
           <div className="settings-card settings-fields">
             <p className="panel-note">
-              A sleeping tab stays in the list but unloads its page, which loads
-              again when you open it. Active, pinned, split and audible tabs
-              stay awake. When the computer is low on memory, tabs idle for a
-              minute sleep early.
+              Sleeping tabs reload when opened. Active, pinned, split and
+              audible tabs stay awake. When memory is low, tabs can sleep after
+              one idle minute.
             </p>
             {toggle(
               'sleepOnlyWhenLowMemory',
               'Sleep tabs only when memory is low',
-              'Keeps every tab loaded until the computer runs short on memory. Turn off to also sleep tabs after the minutes and limit below.',
+              draft.visualMode === 'performance' &&
+                draft.performanceTabLimit > 0
+                ? 'The separate limit for untouched pages in Performance mode still applies.'
+                : 'Turn off to also sleep tabs after the minutes and limit below.',
             )}
             {!draft.sleepOnlyWhenLowMemory && (
               <>
@@ -384,27 +711,42 @@ export default function Settings({ state }: { state: BrowserState }) {
       id: 'home',
       label: 'Home',
       icon: Home,
-      description: 'A calm place to start a new tab.',
-      keywords: 'home new tab wallpaper image background favorites clock glass',
+      keywords:
+        'home new tab wallpaper photo image background favorites glass plain horizon illustration',
       body: (
         <div className="settings-card settings-fields">
           <h2>New tab background</h2>
-          <p className="panel-note">
-            Choose a local picture for the frosted home page and sidebar.
-            Without a picture, Drift uses your system backdrop where available.
-          </p>
           <div
-            className="wallpaper-preview"
-            style={{
-              backgroundImage: draft.wallpaper
-                ? `url("${draft.wallpaper}")`
-                : undefined,
-            }}
+            className="home-options"
+            role="group"
+            aria-label="New tab background"
           >
-            <span>
-              {draft.wallpaper ? 'Your wallpaper' : 'Default backdrop'}
-            </span>
+            {(['horizon', 'plain', 'photo'] as const).map((mode) => (
+              <button
+                key={mode}
+                aria-pressed={draft.homeBackground === mode}
+                onClick={() =>
+                  void (mode === 'photo' && !draft.wallpaper
+                    ? file('wallpaper')
+                    : update({ homeBackground: mode }))
+                }
+              >
+                <WallpaperPreview
+                  mode={mode}
+                  wallpaper={mode === 'photo' ? draft.wallpaper : ''}
+                />
+                {mode === 'horizon'
+                  ? 'Horizon'
+                  : mode === 'plain'
+                    ? 'Plain'
+                    : 'Photo'}
+              </button>
+            ))}
           </div>
+          <p className="panel-note">
+            Choose a local PNG, JPEG or WebP up to 3 MB. Your photo also appears
+            behind the sidebar.
+          </p>
           <div className="dialog-actions">
             <button
               className="text-button"
@@ -415,15 +757,19 @@ export default function Settings({ state }: { state: BrowserState }) {
             <button
               className="text-button"
               disabled={!draft.wallpaper}
-              onClick={() => void update({ wallpaper: '' })}
+              onClick={() =>
+                void update({
+                  wallpaper: '',
+                  homeBackground:
+                    draft.homeBackground === 'photo'
+                      ? 'horizon'
+                      : draft.homeBackground,
+                })
+              }
             >
               Remove wallpaper
             </button>
           </div>
-          <p className="panel-note">
-            The clock and saved favourites stay local. Searches use your chosen
-            engine.
-          </p>
         </div>
       ),
     },
@@ -431,14 +777,13 @@ export default function Settings({ state }: { state: BrowserState }) {
       id: 'search',
       label: 'Search',
       icon: Search,
-      description: 'Choose where your searches go.',
       keywords:
         'search engine google duckduckgo brave startpage custom url query address',
       body: (
         <div className="settings-card settings-fields">
           {choice('searchEngine', 'Search engine', [
             'google',
-            'duckduckgo',
+            ['duckduckgo', 'DuckDuckGo'],
             'brave',
             'startpage',
             'custom',
@@ -446,7 +791,7 @@ export default function Settings({ state }: { state: BrowserState }) {
           {draft.searchEngine === 'custom' && (
             <Field
               label="Search URL"
-              hint="Use {query} where your search text should go."
+              hint="Use an HTTPS address with {query} where the search text goes."
             >
               <input
                 aria-label="Custom search URL"
@@ -462,10 +807,23 @@ export default function Settings({ state }: { state: BrowserState }) {
       ),
     },
     {
+      id: 'downloads',
+      label: 'Download history',
+      icon: Download,
+      keywords:
+        'downloads files history retention timer clear automatic delete days month',
+      body: (
+        <DownloadHistory
+          downloads={downloads}
+          state={state}
+          save={(downloadRetention) => update({ downloadRetention })}
+        />
+      ),
+    },
+    {
       id: 'privacy',
       label: 'Privacy and security',
       icon: Shield,
-      description: 'Review protection for the current page.',
       keywords:
         'privacy security shields ads trackers fingerprint cookies https dns cloudflare quad9 permissions clear data private window',
       body: (
@@ -478,12 +836,19 @@ export default function Settings({ state }: { state: BrowserState }) {
       id: 'passwords',
       label: 'Passwords',
       icon: KeyRound,
-      description: 'Sign-ins Drift saved for you, encrypted on this device.',
+      description:
+        'Passwords are encrypted with your Windows account and stay on this device.',
       keywords:
-        'passwords logins sign in credentials autofill saved accounts never',
+        'passwords logins sign in credentials autofill saved accounts never windows hello fingerprint pin',
       body: (
-        <div className="settings-card">
-          <Passwords />
+        <div className="settings-card settings-fields">
+          {state.privateWindow ? (
+            <p className="panel-note">
+              Open a regular window to manage saved passwords.
+            </p>
+          ) : (
+            <Passwords />
+          )}
         </div>
       ),
     },
@@ -491,7 +856,6 @@ export default function Settings({ state }: { state: BrowserState }) {
       id: 'shortcuts',
       label: 'Keyboard shortcuts',
       icon: Keyboard,
-      description: 'Keep your favourite actions close at hand.',
       keywords: 'keyboard shortcuts rebind ctrl alt shift keys bindings',
       body: (
         <div className="settings-card settings-fields">
@@ -500,7 +864,10 @@ export default function Settings({ state }: { state: BrowserState }) {
             Bindings must be unique.
           </p>
           {Object.entries(draft.shortcuts).map(([key, value]) => (
-            <Field key={key} label={key}>
+            <Field
+              key={key}
+              label={key[0].toUpperCase() + key.slice(1).replaceAll('-', ' ')}
+            >
               <input
                 aria-label={`Shortcut ${key}`}
                 value={value}
@@ -525,7 +892,6 @@ export default function Settings({ state }: { state: BrowserState }) {
       id: 'tools',
       label: 'Browser tools',
       icon: SlidersHorizontal,
-      description: 'The occasional tools, kept out of your sidebar.',
       keywords:
         'browser tools history bookmarks downloads find print reopen compact split fullscreen zoom',
       body: (
@@ -607,10 +973,17 @@ export default function Settings({ state }: { state: BrowserState }) {
       ),
     },
     {
+      id: 'browser-import',
+      label: 'Import from browser',
+      icon: ImportIcon,
+      keywords:
+        'import migration browser chrome edge brave vivaldi opera firefox zen chromium bookmarks preferences extensions',
+      body: <BrowserImport privateWindow={state.privateWindow} />,
+    },
+    {
       id: 'advanced',
       label: 'Advanced',
       icon: Code2,
-      description: 'Customise the details and keep a backup.',
       keywords: 'advanced custom css import export json settings backup',
       body: (
         <>
@@ -660,31 +1033,51 @@ export default function Settings({ state }: { state: BrowserState }) {
       ),
     },
   ];
-  const term = query.trim().toLowerCase();
+  const words = term.split(/\s+/);
   const visible = term
-    ? sections.filter((s) =>
-        `${s.label} ${s.keywords}`.toLowerCase().includes(term),
-      )
+    ? sections.filter((s) => {
+        const text = `${s.label} ${s.keywords}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
     : sections.filter((s) => s.id === category);
   return (
     <div className="settings-shell">
       <nav className="settings-navigation" aria-label="Settings categories">
         <div className="settings-brand">
-          Drift <span>Settings</span>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 64 64"
+            fill="var(--highlight)"
+            aria-hidden="true"
+          >
+            <path d={driftMark} />
+          </svg>
+          Settings
         </div>
         <div className="settings-search">
           <Search size={16} />
           <input
             ref={search}
             aria-label="Find in Settings"
-            placeholder="Find in Settings"
+            placeholder="Search settings"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery('');
+              }
+            }}
           />
           {query && (
             <button
               aria-label="Clear settings search"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                search.current?.focus();
+              }}
             >
               <X size={14} />
             </button>
@@ -695,6 +1088,11 @@ export default function Settings({ state }: { state: BrowserState }) {
             <button
               key={section.id}
               className="settings-category"
+              data-break={
+                ['privacy', 'shortcuts', 'browser-import'].includes(
+                  section.id,
+                ) || undefined
+              }
               aria-current={
                 !term && category === section.id ? 'page' : undefined
               }
@@ -703,7 +1101,7 @@ export default function Settings({ state }: { state: BrowserState }) {
                 setQuery('');
               }}
             >
-              <section.icon size={18} />
+              <section.icon size={16} aria-hidden="true" />
               <span>{section.label}</span>
             </button>
           ))}
@@ -718,7 +1116,7 @@ export default function Settings({ state }: { state: BrowserState }) {
         {term && (
           <header className="settings-page-heading">
             <h1>Search results</h1>
-            <p>
+            <p role="status">
               {visible.length
                 ? `Settings matching “${query.trim()}”.`
                 : 'No settings found. Try a different word.'}
@@ -733,7 +1131,7 @@ export default function Settings({ state }: { state: BrowserState }) {
           >
             <header className="settings-page-heading">
               {term ? <h2>{section.label}</h2> : <h1>{section.label}</h1>}
-              <p>{section.description}</p>
+              {section.description && <p>{section.description}</p>}
             </header>
             {section.body}
           </section>

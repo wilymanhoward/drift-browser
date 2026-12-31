@@ -10,6 +10,15 @@ const CLAUDE = `<html><head><title>Claude fixture</title></head><body>
 const box = document.getElementById('box');
 setTimeout(() => {
   box.textContent = new URL(location.href).searchParams.get('q') || '';
+  if (box.textContent === 'hello world') {
+    history.replaceState({}, '', '/new?model=default');
+    const send = document.createElement('button');
+    send.setAttribute('aria-label', 'Send message');
+    send.disabled = true;
+    send.onclick = () => document.title = 'Clicked: ' + box.innerText;
+    document.body.append(send);
+    setTimeout(() => send.disabled = false, 1300);
+  }
 }, 300);
 box.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.isTrusted)
@@ -72,7 +81,7 @@ test('/claude turns orange, opens claude.ai and sends the typed prompt', async (
       chrome.getByRole('option', { name: /^Ask Claude hello/ }),
     ).toBeVisible();
     await bar.press('Enter');
-    await expect.poll(title).toBe('Sent: hello world');
+    await expect.poll(title).toBe('Clicked: hello world');
 
     // A claude.ai link from a web page, or typed as an address, only fills in.
     await chrome.evaluate((url) => window.drift.navigate(url), site);

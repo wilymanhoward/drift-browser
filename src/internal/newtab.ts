@@ -1,4 +1,4 @@
-import { claudePrefix, claudeURL, resolveInput } from '../shared/navigation';
+import { chatPrefix, chatCommand, resolveInput } from '../shared/navigation';
 import { MAX_LENS_IMAGE, lensURL } from '../shared/lens';
 import './newtab.css';
 
@@ -37,10 +37,14 @@ function setImage(file: File | null, preview = '') {
   search.prepend(card);
 }
 
-// Colors a leading "/claude"; with an image the box is a Lens search instead.
+// Highlight the command token, including when an image is attached.
 function paint() {
-  const length = claudePrefix(query.value);
-  field.classList.toggle('claude', length > 0);
+  const length = chatPrefix(query.value);
+  field.classList.toggle('chat', length > 0);
+  field.classList.toggle(
+    'gpt',
+    length > 0 && /gpt/i.test(query.value.slice(0, length)),
+  );
   if (!length) return mirror.replaceChildren();
   const mark = document.createElement('mark');
   mark.textContent = query.value.slice(0, length);
@@ -78,15 +82,15 @@ search.addEventListener('submit', (event) => {
   event.preventDefault();
   error.textContent = '';
   if (image) {
-    // With "/claude", the image goes to Drift, which opens claude.ai and
+    // With "/claude or /gpt", the image goes to Drift, which opens the selected chat and
     // sends both; otherwise a plain multipart form post, as
     // lens.google.com's own upload form does.
-    const claude = claudeURL(query.value) !== null;
+    const chat = chatCommand(query.value) !== null;
     const upload = document.createElement('form');
     upload.method = 'post';
     upload.enctype = 'multipart/form-data';
-    upload.action = claude ? 'drift://newtab/claude' : lensURL(query.value);
-    if (claude)
+    upload.action = chat ? 'drift://newtab/chat' : lensURL(query.value);
+    if (chat)
       for (const [name, value] of [
         ['q', query.value],
         ['token', document.documentElement.dataset.token ?? ''],
@@ -109,11 +113,11 @@ search.addEventListener('submit', (event) => {
     return;
   }
   try {
-    // "/claude <prompt>" goes through Drift, which opens a Claude chat and
+    // "/claude or /gpt <prompt>" goes through Drift, which opens the selected chat and
     // sends it, as the command bar does.
     window.location.assign(
-      claudeURL(query.value)
-        ? `drift://newtab/?claude=${encodeURIComponent(query.value)}`
+      chatCommand(query.value)
+        ? `drift://newtab/?chat=${encodeURIComponent(query.value)}`
         : resolveInput(query.value, document.documentElement.dataset.search),
     );
   } catch {

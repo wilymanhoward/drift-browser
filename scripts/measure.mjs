@@ -64,6 +64,9 @@ for (let i = 0; i < 4; i++) {
     );
     samples.push({
       scenario: i === 3 ? '20 restored tabs' : 'Fresh new tab',
+      webContentsCount: await app.evaluate(
+        ({ webContents }) => webContents.getAllWebContents().length,
+      ),
       loadedTabs: await chrome.evaluate(() =>
         window.drift
           .getState()

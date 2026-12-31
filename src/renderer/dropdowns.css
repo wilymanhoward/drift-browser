@@ -1,0 +1,164 @@
+/* Keep native selection, type-ahead, arrow keys and accessible option groups.
+   The picker is in Chromium's top layer, above scrolling settings panels. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  :is(.preference-row, .settings-form) select:not([multiple], [size]),
+  :is(.preference-row, .settings-form)
+    select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+
+  :is(.preference-row, .settings-form) select:not([multiple], [size]) {
+    min-inline-size: 0;
+    overflow: hidden;
+    align-items: center;
+    gap: 10px;
+    padding-inline: 11px 13px;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    white-space: nowrap;
+  }
+  /* Keep long browser profile names out of the chevron. The open picker
+     still shows the full name and the native select owns keyboard focus. */
+  select > button {
+    all: unset;
+    min-width: 0;
+    overflow: hidden;
+  }
+  select > button selectedcontent {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-block-end: 3px;
+    margin-inline-start: auto;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+  select:open::picker-icon {
+    rotate: 225deg;
+    translate: 0 3px;
+    border-color: var(--text);
+  }
+  :is(.preference-row, .settings-form) select:enabled:hover {
+    background-color: color-mix(in srgb, var(--input-bg), var(--text) 5%);
+  }
+  :is(.preference-row, .settings-form) select:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  :is(.preference-row, .settings-form) select:is(:open, :focus-visible) {
+    outline: 2px solid color-mix(in srgb, var(--highlight) 70%, var(--text));
+    outline-offset: 1px;
+  }
+
+  select::picker(select) {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    box-sizing: border-box;
+    inline-size: max-content;
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(320px, 100vi - 20px);
+    max-block-size: min(320px, 48dvh);
+    margin-block: 6px;
+    padding: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--panel) 54%, var(--surface));
+    backdrop-filter: var(--frost, none);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    font: inherit;
+  }
+  select optgroup {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  select optgroup + optgroup {
+    margin-block-start: 4px;
+    padding-block-start: 4px;
+    border-block-start: 1px solid var(--hairline);
+  }
+  :is(.preference-row, .settings-form) select option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: var(--control-size);
+    padding: 6px 9px;
+    border-radius: max(0px, var(--radius) - 4px);
+    background: transparent;
+    color: var(--text);
+    font: 13px/1.4 var(--font-ui);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: color-mix(in srgb, var(--highlight) 82%, var(--text));
+    font-weight: 600;
+  }
+  select option:checked {
+    background: color-mix(in srgb, var(--highlight) 12%, transparent);
+    font-weight: 500;
+  }
+  select option:enabled:is(:hover, :focus-visible) {
+    background: var(--hover);
+  }
+  select option:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--highlight) 70%, var(--text));
+    outline-offset: -2px;
+  }
+  select option:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-motion] select,
+    :root[data-motion] select::picker-icon {
+      transition:
+        background-color var(--motion-quick) var(--ease),
+        rotate var(--motion-quick) var(--ease-out),
+        translate var(--motion-quick) var(--ease-out);
+    }
+    :root[data-motion] select:open::picker(select) {
+      animation: drift-picker-in var(--motion-quick) var(--ease-out);
+    }
+    @keyframes drift-picker-in {
+      from {
+        opacity: 0;
+        scale: 0.986;
+      }
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    select::picker(select) {
+      background: var(--surface);
+      backdrop-filter: none;
+    }
+  }
+  @media (forced-colors: active) {
+    select::picker(select),
+    :is(.preference-row, .settings-form) select {
+      border: 1px solid ButtonText;
+    }
+    select option:focus-visible {
+      outline-color: Highlight;
+    }
+  }
+}

@@ -53,7 +53,16 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
     await chrome.evaluate(() => window.drift.action('new-tab'));
     await chrome.evaluate((url) => window.drift.navigate(url), origin + '/two');
     const second = (await state()).activeTabId;
-    await chrome.evaluate(() => window.drift.sidebar({ pinned: true }));
+    // Compact preview exposes the window controls in the sidebar layout.
+    await chrome.evaluate(async () => {
+      const { settings } = await window.drift.getState();
+      await window.drift.settings({
+        ...settings,
+        toolbarLayout: 'sidebar',
+        lockCollapsed: false,
+      });
+      await window.drift.sidebar({ pinned: true });
+    });
     await chrome.evaluate((id) => window.drift.tab({ type: 'pin', id }), first);
     await expect(chrome.locator('.essential')).toHaveCount(1);
     await chrome.evaluate(() => window.drift.action('split'));
@@ -88,6 +97,14 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
     expect(await bounds()).toHaveLength(1);
     await chrome.evaluate(() => window.drift.action('compact'));
     await chrome.evaluate(() => window.drift.action('show-workspaces'));
+    const add = chrome.getByRole('button', {
+      name: 'New workspace',
+      exact: true,
+    });
+    await expect(chrome.locator('.space-switch')).toHaveCount(1);
+    await add.click();
+    await chrome.getByLabel('Workspace name', { exact: true }).press('Escape');
+    await add.click();
     await chrome.getByLabel('Workspace name', { exact: true }).fill('Work');
     await chrome.getByLabel('Workspace icon', { exact: true }).fill('W');
     await chrome
@@ -95,11 +112,10 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
       .click();
     await expect.poll(async () => (await state()).workspaces.length).toBe(2);
     const work = (await state()).workspaces.find((w) => w.name === 'Work')!.id;
-    await chrome.evaluate(
-      (id) => window.drift.workspace({ type: 'select', id }),
-      work,
-    );
-    await chrome.getByLabel('Close dialog', { exact: true }).click();
+    await chrome.locator('.space-switch').first().press('ArrowDown');
+    await expect(chrome.locator('.space-switch').last()).toBeFocused();
+    await chrome.keyboard.press('Enter');
+    await expect(chrome.getByRole('dialog')).toHaveCount(0);
     await expect(chrome.getByRole('tab')).toHaveCount(1);
     await chrome.evaluate(
       ({ id, tabId }) =>
@@ -143,6 +159,7 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
       .toBe(false);
     await expect.poll(async () => (await state()).title).toBe('Second');
     await chrome.evaluate(() => window.drift.action('show-workspaces'));
+    await add.click();
     await chrome
       .getByLabel('Workspace name', { exact: true })
       .fill('Temporary');
@@ -152,15 +169,28 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
     await chrome
       .getByRole('button', { name: 'Edit Temporary', exact: true })
       .click();
+    await chrome.getByRole('button', { name: 'Teal', exact: true }).click();
+    await chrome
+      .getByRole('dialog')
+      .screenshot({ path: 'test-results/space-edit.png' });
     await chrome.getByLabel('Workspace name', { exact: true }).fill('Renamed');
     await chrome
       .getByRole('button', { name: 'Save workspace', exact: true })
       .click();
     await chrome
+      .getByRole('button', { name: 'Edit Renamed', exact: true })
+      .click();
+    await chrome
       .getByRole('button', { name: 'Remove Renamed', exact: true })
       .click();
+    await expect(chrome.getByText(/Its tabs will move to/)).toBeVisible();
+    await chrome
+      .getByRole('button', { name: 'Remove workspace', exact: true })
+      .click();
     await expect.poll(async () => (await state()).workspaces.length).toBe(2);
-    await chrome.screenshot({ path: 'test-results/phase6-workspaces.png' });
+    await chrome
+      .getByRole('dialog')
+      .screenshot({ path: 'test-results/space-list.png' });
     await chrome.getByLabel('Close dialog', { exact: true }).click();
     await app.evaluate(({ session }, file) => {
       session
@@ -196,9 +226,7 @@ test('workspaces, essentials, compact overlay, split panes, sleeping, and downlo
     await expect(chrome.getByRole('alert')).toHaveCount(0);
     await chrome.screenshot({ path: 'test-results/phase6-downloads.png' });
     await chrome.getByRole('button', { name: 'Remove from list' }).click();
-    await expect(
-      chrome.getByText('No downloads in this window.'),
-    ).toBeVisible();
+    await expect(chrome.getByText('No downloads yet.')).toBeVisible();
     await app.evaluate(({ webContents }, url) => {
       webContents
         .getAllWebContents()

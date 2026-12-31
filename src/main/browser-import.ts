@@ -1,4 +1,6 @@
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Bookmark } from '../shared/browser';
@@ -267,6 +269,69 @@ export function publicImportSource({
   return { id, browser, profile, bookmarks, preferences, extensions };
 }
 
+function bookmark(
+  url: unknown,
+  title: unknown,
+  folder: string,
+  date: unknown,
+): ImportedBookmark | null {
+  if (typeof url !== 'string' || url.length > 8192 || !isWebURL(url))
+    return null;
+  const added = Number(date) / 1000 - 11644473600000;
+  return {
+    url: new URL(url).href,
+    title: label(title, url, 1024),
+    folder: (folder || 'Bookmarks').slice(0, 80),
+    createdAt: Number.isFinite(added) && added >= 0 ? added : Date.now(),
+  };
+}
+
+// Keep the original file in the OS file cache. The helper receives a read-only
+// descriptor and emits candidate records. Nothing is committed on parse failure.
+export async function streamBookmarks(file: string, helper: string) {
+  const input = await open(file, 'r');
+  try {
+    const info = await input.stat();
+    if (!info.isFile() || info.size > 20 * 1024 * 1024)
+      throw new Error('Invalid bookmarks file');
+    const child = spawn(helper, [], {
+      stdio: [input.fd, 'pipe', 'ignore'],
+      windowsHide: true,
+      timeout: 30000,
+    });
+    const status = new Promise<boolean>((resolve) => {
+      child.once('error', () => resolve(false));
+      child.once('close', (code) => resolve(code === 0));
+    });
+    const bookmarks: ImportedBookmark[] = [];
+    const seen = new Set<string>();
+    let skipped = 0;
+    try {
+      const lines = createInterface({
+        input: child.stdout!,
+        crlfDelay: Infinity,
+      });
+      for await (const line of lines) {
+        const row = JSON.parse(line);
+        const item = bookmark(row.url, row.title, row.folder, row.date_added);
+        if (!item) continue;
+        // The library holds 2000 unique URLs, including any already present.
+        if (bookmarks.length >= 2000 || seen.has(item.url)) {
+          skipped++;
+          continue;
+        }
+        seen.add(item.url);
+        bookmarks.push(item);
+      }
+      if (!(await status)) throw new Error('Could not parse bookmarks');
+      return { bookmarks, skipped };
+    } finally {
+      if (child.exitCode === null && child.pid) child.kill();
+    }
+  } finally {
+    await input.close();
+  }
+}
 export function chromiumBookmarks(value: unknown): ImportedBookmark[] {
   const result: ImportedBookmark[] = [];
   let visited = 0;
@@ -274,19 +339,13 @@ export function chromiumBookmarks(value: unknown): ImportedBookmark[] {
     if (++visited > 50000 || depth > 32) return;
     const node = object(value);
     if (node.type === 'url') {
-      if (
-        typeof node.url !== 'string' ||
-        node.url.length > 8192 ||
-        !isWebURL(node.url)
-      )
-        return;
-      const added = Number(node.date_added) / 1000 - 11644473600000;
-      result.push({
-        url: new URL(node.url).href,
-        title: label(node.name, node.url, 1024),
-        folder: (folders.join(' / ') || 'Bookmarks').slice(0, 80),
-        createdAt: Number.isFinite(added) && added >= 0 ? added : Date.now(),
-      });
+      const item = bookmark(
+        node.url,
+        node.name,
+        folders.join(' / '),
+        node.date_added,
+      );
+      if (item) result.push(item);
     } else if (Array.isArray(node.children))
       for (const child of node.children)
         walk(child, [...folders, label(node.name, 'Bookmarks')], depth + 1);
@@ -438,6 +497,7 @@ async function firefoxBookmarks(
 export async function readBrowserImport(
   roots: ImportRoots,
   request: BrowserImportRequest,
+  helper?: string,
 ) {
   const source = (await detectBrowserSources(roots)).find(
     (source) => source.id === request.id,
@@ -457,14 +517,21 @@ export async function readBrowserImport(
     return extension;
   });
   let bookmarks: ImportedBookmark[] = [];
+  let skipped = 0;
   let preferences: ImportedPreferences = {};
   const warnings: string[] = [];
   if (request.bookmarks)
     try {
-      bookmarks =
-        source.kind === 'chromium'
-          ? chromiumBookmarks(await jsonFile(source.directory, 'Bookmarks'))
-          : await firefoxBookmarks(source.directory);
+      if (source.kind === 'chromium' && helper) {
+        ({ bookmarks, skipped } = await streamBookmarks(
+          await sourceFile(source.directory, 'Bookmarks'),
+          helper,
+        ));
+      } else
+        bookmarks =
+          source.kind === 'chromium'
+            ? chromiumBookmarks(await jsonFile(source.directory, 'Bookmarks'))
+            : await firefoxBookmarks(source.directory);
     } catch {
       warnings.push(
         'Bookmarks could not be read. Close the source browser and try again.',
@@ -487,5 +554,5 @@ export async function readBrowserImport(
         'Preferences could not be read; Drift preferences were kept.',
       );
     }
-  return { bookmarks, preferences, warnings, extensions };
+  return { bookmarks, skipped, preferences, warnings, extensions };
 }

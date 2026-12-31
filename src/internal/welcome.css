@@ -1,0 +1,166 @@
+body {
+  background: light-dark(#faf8f3, #111113);
+}
+.welcome {
+  min-height: 100svh;
+  text-align: center;
+  padding: 36px 24px max(36px, 12vh);
+}
+.welcome form,
+.welcome form:focus-within {
+  width: min(100%, 440px);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  gap: 26px;
+}
+.welcome .sun {
+  width: 46px;
+  height: 46px;
+  margin: 0 0 17px;
+}
+.welcome :is(h1, h2) {
+  font:
+    420 clamp(35px, 5vw, 51px)/1.1 Newsreader,
+    Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  margin-bottom: 29px;
+}
+.welcome h2 {
+  font-size: clamp(32px, 4.6vw, 44px);
+  outline: none;
+  margin-bottom: 13px;
+}
+#intro {
+  width: min(100%, 385px);
+  margin: auto;
+}
+.welcome label {
+  display: block;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 9px;
+}
+#name {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 15px;
+  background: color-mix(in srgb, var(--surface) 93%, var(--text));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  font-size: 16px;
+}
+#name:focus {
+  border-color: color-mix(in srgb, var(--highlight) 75%, transparent);
+}
+.welcome p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+#privacy {
+  text-align: left;
+  margin-top: 9px;
+  font-size: 12px;
+}
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 26px;
+}
+.welcome button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  height: 40px;
+  width: auto;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+.welcome button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.welcome .begin {
+  background: var(--highlight);
+  color: light-dark(#fff, #231810);
+}
+.welcome .begin:hover {
+  background: color-mix(in srgb, var(--highlight) 90%, var(--text));
+  color: light-dark(#fff, #231810);
+}
+.welcome button span {
+  font-size: 19px;
+  line-height: 1;
+}
+.progress {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.progress i {
+  width: 6px;
+  height: 6px;
+  border-radius: 10px;
+  background: var(--border);
+}
+#intro:not([hidden]) ~ .progress i:first-child,
+#guide:not([hidden]) ~ .progress i:last-child {
+  width: 18px;
+  background: var(--highlight);
+}
+.examples {
+  margin: 20px 0;
+  padding: 0 16px;
+  background: var(--input-bg);
+  border-radius: var(--radius);
+}
+.examples p {
+  color: var(--text);
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: baseline;
+  text-align: left;
+  padding: 13px 0;
+}
+.examples p + p {
+  border-top: 1px solid var(--hairline);
+}
+.examples code {
+  color: light-dark(#a14321, #f4a67f);
+  font: 600 14px var(--font-sans);
+}
+.examples p + p code {
+  color: light-dark(#087660, #72d9bf);
+}
+.welcome kbd {
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+}
+@media (max-height: 710px) {
+  .shore {
+    display: none;
+  }
+  .welcome {
+    padding-block: 22px;
+  }
+}
+@media (forced-colors: active) {
+  .welcome button {
+    border: 1px solid ButtonText;
+  }
+}

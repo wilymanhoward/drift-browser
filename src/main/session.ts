@@ -89,11 +89,16 @@ export function parseTabCommand(value: unknown): TabCommand {
       'play-pause',
       'close-others',
       'move',
+      'place',
+      'move-group',
       'menu',
       'pin',
       'sleep',
       'split',
       'detach',
+      'float-tab',
+      'drop-tab',
+      'cancel-float',
       'group-menu',
       'group-toggle',
       'group-rename',
@@ -101,6 +106,43 @@ export function parseTabCommand(value: unknown): TabCommand {
     ].includes(value.type)
   )
     throw new Error('Invalid tab command.');
+  if (value.type === 'float-tab' || value.type === 'drop-tab') {
+    const { type, id, x, y } = value;
+    if (
+      typeof x !== 'number' ||
+      !Number.isInteger(x) ||
+      Math.abs(x) > 100000 ||
+      typeof y !== 'number' ||
+      !Number.isInteger(y) ||
+      Math.abs(y) > 100000 ||
+      Object.keys(value).length !== 4
+    )
+      throw new Error('Invalid window position.');
+    return { type, id, x, y };
+  }
+  if (value.type === 'place' || value.type === 'move-group') {
+    const { type, position, id, target } = value;
+    if (
+      (position === 'before' || position === 'after') &&
+      typeof target === 'string' &&
+      target.length > 0 &&
+      target.length <= 80 &&
+      Object.keys(value).length === 4
+    )
+      return { type, id, position, target };
+    if (
+      (position === 'start' || position === 'end') &&
+      Object.keys(value).length === 3
+    )
+      return { type, id, position };
+    if (
+      type === 'place' &&
+      position === 'pin' &&
+      Object.keys(value).length === 3
+    )
+      return { type, id, position };
+    throw new Error('Invalid tab destination.');
+  }
   const extra =
     value.type === 'move'
       ? 'index'
@@ -182,32 +224,49 @@ export function parseSession(value: unknown): SavedSession | null {
           accent: command.accent,
         });
       }
-      if (!workspaceIds.has(String(value.activeWorkspaceId))) return null;
+      if (
+        typeof value.activeWorkspaceId !== 'string' ||
+        !workspaceIds.has(value.activeWorkspaceId)
+      )
+        return null;
     } catch {
       return null;
     }
   } else if (value.activeWorkspaceId !== undefined) return null;
   // Bad groups are dropped rather than failing the whole session.
-  const groups: TabGroup[] = (Array.isArray(value.groups) ? value.groups : [])
-    .filter(
-      (g): g is TabGroup =>
-        record(g) &&
-        typeof g.id === 'string' &&
-        /^[a-z\d-]{1,80}$/i.test(g.id) &&
-        typeof g.name === 'string' &&
-        g.name.length <= 40 &&
-        Object.hasOwn(GROUP_COLORS, String(g.color)) &&
-        typeof g.collapsed === 'boolean',
+  const groups: TabGroup[] = [];
+  const groupIds = new Set<string>();
+  for (const g of Array.isArray(value.groups) ? value.groups : []) {
+    if (
+      !record(g) ||
+      typeof g.id !== 'string' ||
+      !/^[a-z\d-]{1,80}$/i.test(g.id) ||
+      groupIds.has(g.id) ||
+      typeof g.name !== 'string' ||
+      g.name.length > 40 ||
+      typeof g.color !== 'string' ||
+      !Object.hasOwn(GROUP_COLORS, g.color) ||
+      typeof g.collapsed !== 'boolean'
     )
-    .slice(0, 50)
-    .map(({ id, name, color, collapsed }) => ({ id, name, color, collapsed }));
+      continue;
+    groupIds.add(g.id);
+    groups.push({
+      id: g.id,
+      name: g.name,
+      color: g.color as TabGroup['color'],
+      collapsed: g.collapsed,
+    });
+    if (groups.length === 50) break;
+  }
   // Past 1000 tabs the rest are dropped (the active one kept) rather than
   // losing the whole session.
   const kept = value.tabs.slice(0, 1000);
-  const active = value.tabs.find(
-    (tab) => record(tab) && tab.id === value.activeTabId,
-  );
-  if (active && !kept.includes(active)) kept[kept.length - 1] = active;
+  if (value.tabs.length > kept.length) {
+    const active = value.tabs.find(
+      (tab) => record(tab) && tab.id === value.activeTabId,
+    );
+    if (active && !kept.includes(active)) kept[kept.length - 1] = active;
+  }
   const tabs: SavedTab[] = [];
   for (const tab of kept) {
     if (
@@ -216,6 +275,8 @@ export function parseSession(value: unknown): SavedSession | null {
       !/^[a-z\d-]{1,80}$/i.test(tab.id) ||
       ids.has(tab.id) ||
       typeof tab.url !== 'string' ||
+      // navigationURL enforces this even for extension pages on restore.
+      tab.url.length > 8192 ||
       !isPageURL(tab.url) ||
       typeof tab.title !== 'string' ||
       tab.title.length > 1024 ||
@@ -240,16 +301,19 @@ export function parseSession(value: unknown): SavedSession | null {
       /^data:image\/[\w.+-]+;base64,[a-z\d+/]+=*$/i.test(tab.favicon)
         ? { favicon: tab.favicon }
         : {}),
-      ...(workspaces
-        ? { workspaceId: String(tab.workspaceId), pinned: tab.pinned === true }
+      ...(workspaces ? { workspaceId: String(tab.workspaceId) } : {}),
+      ...(workspaces || tab.pinned !== undefined
+        ? { pinned: tab.pinned === true }
         : {}),
       ...(tab.pinned === true &&
       typeof tab.essentialId === 'string' &&
       /^[a-z\d-]{1,80}$/i.test(tab.essentialId)
         ? { essentialId: tab.essentialId }
         : {}),
-      ...(tab.pinned !== true && groups.some((g) => g.id === tab.groupId)
-        ? { groupId: String(tab.groupId) }
+      ...(tab.pinned !== true &&
+      typeof tab.groupId === 'string' &&
+      groupIds.has(tab.groupId)
+        ? { groupId: tab.groupId }
         : {}),
     });
   }

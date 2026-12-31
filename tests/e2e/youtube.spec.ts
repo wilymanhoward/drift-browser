@@ -1,12 +1,12 @@
 import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronBlocker } from '@ghostery/adblocker-electron';
+import { FiltersEngine } from '@ghostery/adblocker';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromeWindow } from './helpers';
 
 test('YouTube removes ad instructions and exits a blank ad without seeking content', async () => {
   const profile = test.info().outputPath('profile');
-  const engine = ElectronBlocker.parse('youtube.com##.fixture-ad');
+  const engine = FiltersEngine.parse('youtube.com##.fixture-ad');
   engine.updateResources(
     JSON.stringify({
       scriptlets: [

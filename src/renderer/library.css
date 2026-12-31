@@ -1,0 +1,79 @@
+.library-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.history-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+.history-pages + .library-list {
+  max-height: max(100px, calc(100dvh - 289px));
+}
+.library-list {
+  max-height: max(140px, calc(100dvh - 245px));
+  margin-top: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.library-list h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.library-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.saved-page {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 48px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  text-align: left;
+}
+.saved-page svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.library-row > time {
+  padding-right: 8px;
+}
+.bookmark-editor {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 0 0 0.5px var(--hairline);
+}
+.bookmark-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.bookmark-editor > div {
+  display: flex;
+  gap: 8px;
+}
+@media (max-height: 600px) {
+  .library-list {
+    max-height: calc(100dvh - 210px);
+  }
+}

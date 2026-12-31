@@ -9,7 +9,10 @@ it('builds a Lens upload only for real images within the size cap', () => {
     'https://lens.google.com/v3/upload',
   );
   expect(parsed.searchParams.get('q')).toBe('red shoes');
-  const body = options.postData[0].bytes.toString('latin1');
+  expect(options.postData[1].bytes.buffer).toBe(png.buffer);
+  const body = Buffer.concat(options.postData.map((p) => p.bytes)).toString(
+    'latin1',
+  );
   expect(body).toContain('name="encoded_image"; filename="image.png"');
   expect(body).toContain('Content-Type: image/png');
   expect(options.extraHeaders).toMatch(/boundary=----DriftLens/);

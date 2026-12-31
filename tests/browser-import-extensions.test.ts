@@ -24,11 +24,6 @@ vi.mock('electron', () => ({
 vi.mock('electron-chrome-extensions', () => ({
   ElectronChromeExtensions: class {},
 }));
-vi.mock('electron-chrome-web-store', () => ({
-  downloadExtension: mocks.download,
-  installChromeWebStore: vi.fn(),
-  uninstallExtension: vi.fn(),
-}));
 import { Extensions } from '../src/main/extensions';
 const id = 'b'.repeat(32);
 const manifest = {
@@ -75,10 +70,19 @@ beforeEach(async () => {
 function importer() {
   const instance = new Extensions(
     session as unknown as Session,
-    { open: vi.fn(), close: vi.fn(), select: vi.fn(), window: () => undefined },
+    {
+      existing: () => [],
+      open: vi.fn(),
+      close: vi.fn(),
+      select: vi.fn(),
+      window: () => undefined,
+    },
     vi.fn(),
   );
-  Object.assign(instance, { api: {} });
+  Object.assign(instance, {
+    api: {},
+    webStore: { downloadExtension: mocks.download },
+  });
   return instance;
 }
 const win = {} as BrowserWindow;

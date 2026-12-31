@@ -1,41 +1,27 @@
-/* Drift new tab, after Zen: one line of greeting, a floating search field and
-   your favourites, on a frosted sheet over the window's tinted backdrop.
-   Bricolage Grotesque sets the words and Junicode's italic the accent, the
-   pairing Zen uses on its own site. Colour tokens come from themeCSS(),
-   appended to this file; the values here are the light fallback. */
 @font-face {
-  font-family: 'Bricolage Grotesque';
+  font-family: 'Newsreader';
   font-style: normal;
   font-display: swap;
   font-weight: 200 800;
-  font-stretch: 75% 100%;
   src: url(/display.woff2) format('woff2-variations');
 }
-@font-face {
-  font-family: 'Junicode';
-  font-style: italic;
-  font-display: swap;
-  font-weight: 400;
-  src: url(/serif.woff) format('woff');
-}
+
 :root {
   --surface: #ffffff;
-  --text: #1d1d1f;
-  --muted: #69696e;
+  --text: #2d302f;
+  --muted: #61635f;
   --hairline: #0000001a;
   --glass: #ffffff8c;
   --glass-strong: #ffffffd9;
   --glass-edge: #ffffffb3;
   --glass-blur: 24px;
   --input-bg: #0000000d;
-  --accent: #5856d6;
+  --accent: #b65229;
   --accent-text: #ffffff;
   --error: #d70015;
   --font-sans:
-    'Bricolage Grotesque', -apple-system, 'Segoe UI Variable Text', 'Segoe UI',
+    'Segoe UI Variable', -apple-system, 'Segoe UI Variable Text', 'Segoe UI',
     system-ui, sans-serif;
-  --font-serif:
-    'Junicode', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   font: 14px/1.4 var(--font-sans);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -47,14 +33,43 @@
 body {
   min-height: 100vh;
   margin: 0;
-  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  background: var(--surface);
+  position: relative;
+  isolation: isolate;
   overflow-x: hidden;
 }
-html[data-glass='false'] body {
-  background: var(--surface);
+html[data-background='photo'] body {
+  background: var(--surface) var(--wallpaper-image) center / cover;
 }
-html[data-wallpaper='true'] body {
-  background: var(--wallpaper-image) center / cover;
+.shore {
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: min(23vh, 240px);
+  color: color-mix(in srgb, var(--text) 47%, var(--accent));
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--highlight) 5%, transparent) 54%,
+    var(--hover) 54%,
+    transparent
+  );
+}
+.sun {
+  height: 0.91em;
+  margin-right: 0.32em;
+  vertical-align: -0.09em;
+  color: var(--highlight);
+}
+.coast {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-height: 540px), (forced-colors: active) {
+  .shore {
+    display: none;
+  }
 }
 h1,
 h2,
@@ -87,7 +102,7 @@ input {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   color: var(--muted);
   transition:
     background-color 140ms,
@@ -102,90 +117,90 @@ main {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 26px;
+  gap: 24px;
   width: min(760px, 100%);
   min-height: 100vh;
   margin: 0 auto;
-  padding: 48px 24px 16vh;
+  padding: 48px 24px max(17vh, 48px);
 }
 .greeting {
-  font: 500 clamp(30px, 4.4vw, 46px) / 1.1 var(--font-sans);
-  font-stretch: 90%;
-  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  font:
+    420 clamp(26px, 4.1vw, 46px) / 1.14 Newsreader,
+    Georgia,
+    serif;
+  letter-spacing: -0.025em;
   text-align: center;
   text-wrap: balance;
 }
 .greeting em {
-  font: italic 400 1.14em / 1 var(--font-serif);
-  letter-spacing: -0.01em;
-  /* Drawn as a color gradient; the fallback color shows if clipping is off. */
-  color: color-mix(in srgb, var(--accent) 60%, var(--text));
-  background: var(--greeting);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  /* Room for the italic overhang, which would otherwise be clipped. */
-  padding-right: 0.08em;
+  font: inherit;
 }
-@media (forced-colors: active) {
-  .greeting em {
-    background: none;
-    -webkit-text-fill-color: currentColor;
-  }
+.private {
+  font-size: 13px;
+  color: var(--muted);
 }
-/* The floating field Zen opens on a new tab: a soft-cornered sheet rather
-   than a pill, lit at the edge, lifted by a long shadow. */
+html[data-background='photo'] :is(.gear, .tile, .private, #error) {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  text-shadow: none;
+}
+html[data-background='photo'] .greeting {
+  padding: 0.24em 0.48em;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 89%, transparent);
+}
 form {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  width: min(640px, 100%);
-  height: 58px;
-  padding: 0 9px 0 20px;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--surface) 55%, var(--glass-strong));
+  flex-direction: column;
+  gap: 8px;
+  width: min(610px, 100%);
+  padding: 12px 13px 11px;
+  border-radius: calc(var(--radius) + 5px);
+  background: var(
+    --home-search-bg,
+    color-mix(in srgb, var(--surface) 97%, var(--text))
+  );
   box-shadow:
-    inset 0 0 0 1px var(--glass-edge),
-    0 1px 2px #0000000f,
-    0 18px 48px -16px #1e14504d;
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  transition: box-shadow 180ms;
+    0 0 0 1px var(--hairline),
+    var(--shadow-sm);
+  transition: box-shadow 140ms;
+}
+html[data-background='photo'][data-glass='true'] form {
+  background: var(--sheen)
+    color-mix(in srgb, var(--surface) 60%, var(--glass-strong));
+  backdrop-filter: var(--frost, none);
 }
 form:focus-within {
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent),
-    0 22px 56px -16px #1e145066;
-}
-form svg {
-  flex-shrink: 0;
-  color: var(--muted);
+    var(--rim),
+    0 0 0 2px color-mix(in srgb, var(--highlight) 60%, transparent),
+    var(--shadow-sm);
 }
 input {
   flex: 1;
   min-width: 0;
-  height: 100%;
+  padding: 0;
   border: 0;
   background: transparent;
-  font-size: 17px;
-  letter-spacing: -0.01em;
 }
 input:focus-visible {
   outline: none;
 }
-/* "/claude" shows in Claude's orange: the input's own text goes clear over a
+/* The chat prefix is highlighted by displaying input text over a
    colored copy, with the caret kept visible. */
 .query-field {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  margin: 0 6px;
+  height: 38px;
+  font-size: 16px;
   min-width: 0;
   align-self: stretch;
 }
 .query-field input {
   height: 100%;
 }
-.query-field.claude input {
+.query-field.chat input {
   color: transparent;
   caret-color: var(--text);
 }
@@ -197,8 +212,6 @@ input:focus-visible {
   overflow: hidden;
   white-space: pre;
   pointer-events: none;
-  font-size: 17px;
-  letter-spacing: -0.01em;
 }
 .query-mirror mark {
   background: none;
@@ -210,40 +223,49 @@ input::placeholder {
 form button {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border: 0;
-  border-radius: 10px;
-  background: var(--input-bg);
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--muted);
   cursor: pointer;
   transition:
     background-color 140ms,
     color 140ms;
 }
-form button svg {
-  color: inherit;
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-form:has(input:not(:placeholder-shown)) button {
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13px;
+}
+.actions a:hover,
+.tile:hover,
+html[data-background='photo'] .tile:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, var(--surface));
+}
+.actions button {
+  margin-left: auto;
   background: var(--accent);
   color: var(--accent-text);
 }
-/* A pasted image sits above the text, as a preview card. */
-form.has-image {
-  flex-wrap: wrap;
-  height: auto;
-  padding: 12px 9px 9px 14px;
-  row-gap: 8px;
-}
-form.has-image > svg {
-  margin-left: 6px;
-}
-form.has-image input {
-  height: 40px;
+.actions button:hover {
+  background: color-mix(in srgb, var(--accent) 86%, var(--accent-text));
 }
 .attachments {
   display: flex;
-  flex-basis: 100%;
 }
 .attachment {
   position: relative;
@@ -254,7 +276,7 @@ form.has-image input {
   width: 120px;
   height: 120px;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--radius);
   box-shadow: 0 0 0 1px var(--glass-edge);
 }
 #search .attachment button {
@@ -263,7 +285,7 @@ form.has-image input {
   right: 6px;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--radius);
   background: #000000b3;
   color: #fff;
   font-size: 16px;
@@ -292,59 +314,36 @@ form.has-image input {
 }
 .tile {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  width: 76px;
-  padding: 10px 4px 8px;
-  border-radius: 14px;
+  gap: 7px;
+  max-width: 148px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
   text-decoration: none;
   transition: background-color 140ms;
 }
-.tile:hover {
-  background: var(--glass);
-}
 .tile-icon {
-  --tint: var(--muted);
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--tint) 16%, var(--glass-strong));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 24%, transparent);
-  font: 600 19px/1 var(--font-sans);
-  color: var(--tint);
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  font: 600 12px/1 var(--font-sans);
 }
-.tile-icon.c0 {
-  --tint: #0a84ff;
-}
-.tile-icon.c1 {
-  --tint: #ff9f0a;
-}
-.tile-icon.c2 {
-  --tint: #30b158;
-}
-.tile-icon.c3 {
-  --tint: #bf5af2;
-}
-.tile-icon.c4 {
-  --tint: #ff453a;
-}
-.tile-icon.c5 {
-  --tint: #5e5ce6;
+.tile-icon:not(.has-image) {
+  border-radius: min(5px, var(--radius));
+  background: var(--input-bg);
 }
 .tile-icon.has-image img {
-  width: 26px;
-  height: 26px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
 }
 .tile.add .tile-icon {
   background: transparent;
-  box-shadow: none;
-  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent);
-  font-weight: 300;
-  font-size: 24px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 18px;
 }
 .tile-name {
   max-width: 100%;
@@ -357,10 +356,18 @@ form.has-image input {
 .tile:hover .tile-name {
   color: var(--text);
 }
-@media (max-width: 520px) {
+@media (max-width: 380px) {
   main {
-    justify-content: flex-start;
-    padding-top: 72px;
+    padding-inline: 12px;
+  }
+  .actions a {
+    padding: 0 4px;
+  }
+  .actions a svg {
+    display: none;
+  }
+  .query-field {
+    font-size: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -372,14 +379,52 @@ form.has-image input {
   body {
     background: var(--surface);
   }
-  form {
+  html[data-background='photo'][data-glass='true'] form {
     backdrop-filter: none;
-    background: var(--surface);
+    background: var(--home-search-bg, var(--surface));
   }
 }
 @media (forced-colors: active) {
   form,
   .tile-icon {
     border: 1px solid CanvasText;
+  }
+}
+
+.query-field.gpt .query-mirror mark {
+  color: light-dark(#087660, #72d9bf);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion] {
+    --enter-time: 165ms;
+  }
+  html[data-motion='appearance'] {
+    --enter-time: 225ms;
+  }
+  html[data-motion]
+    :is(
+      .greeting,
+      main:not(.welcome) > form,
+      .favorites,
+      .welcome section:not([hidden])
+    ) {
+    animation: home-arrival var(--enter-time) cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  html[data-motion] :is(.tile, .gear, form button) {
+    transition:
+      background-color 140ms,
+      color 140ms,
+      scale var(--enter-time) cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  html[data-motion] :is(.tile, .gear, form button):active {
+    scale: 0.965;
+    transition-duration: 70ms;
+  }
+}
+@keyframes home-arrival {
+  from {
+    opacity: 0;
+    translate: 0 5px;
   }
 }

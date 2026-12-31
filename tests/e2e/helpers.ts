@@ -19,7 +19,7 @@ export async function pinSidebar(chrome: Page) {
   });
   await expect(chrome.getByRole('complementary')).not.toHaveCSS(
     'width',
-    '44px',
+    '40px',
   );
 }
 

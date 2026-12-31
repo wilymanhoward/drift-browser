@@ -1,3 +1,5 @@
+.claude/worktrees/
+.taste/app-kit/
 node_modules/
 dist/
 release/

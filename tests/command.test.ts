@@ -1,6 +1,10 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { isPageURL, NEW_TAB_URL, resolveInput } from '../src/shared/navigation';
-import { fuzzyScore, searchEntries } from '../src/shared/search';
+import {
+  fuzzyScore,
+  initialSuggestions,
+  searchEntries,
+} from '../src/shared/search';
 import {
   BrowserLibrary,
   parseBookmark,
@@ -9,6 +13,59 @@ import {
 import { newTabHTML, newTabResponse } from '../src/main/new-tab';
 
 describe('command navigation', () => {
+  it('keeps stable top results when a late match displaces an earlier tie', () => {
+    const entries = Array.from({ length: 5000 }, (_, i) => ({
+      id: String(i),
+      title: i === 4999 ? 'drift' : 'save drift ' + i,
+      kind: 'history' as const,
+      url: 'https://example.org/' + i,
+    }));
+    for (const query of ['DRIFT', 'ex', '  sv  ', 'no match', '']) {
+      const sorted = entries
+        .map((e) => ({ e, rank: fuzzyScore(query, e.title + ' ' + e.url) }))
+        .filter((x) => x.rank >= 0)
+        .sort((a, b) => b.rank - a.rank)
+        .slice(0, 12)
+        .map((x) => x.e);
+      expect(searchEntries(entries, query)).toEqual(sorted);
+    }
+  });
+  it('keeps the first destination on opening and finds specific visits when typing', () => {
+    const visit = {
+      kind: 'history',
+      title: 'Search',
+      url: 'https://example.com/search?q=one',
+      id: 'one',
+    } as const;
+    const entries = [
+      { kind: 'tab', title: 'New tab', url: NEW_TAB_URL, id: 'blank' },
+      { kind: 'tab', title: 'Guide', url: 'https://example.com/', id: 'live' },
+      {
+        kind: 'bookmark',
+        title: 'Guide',
+        url: 'https://example.com/',
+        id: 'saved',
+      },
+      visit,
+      { ...visit, url: 'https://example.com/search?q=two', id: 'two' },
+      { kind: 'command', title: 'Show history', url: '', id: 'history' },
+    ] as const;
+    expect(initialSuggestions([...entries]).map((item) => item.id)).toEqual([
+      'live',
+      'one',
+      'history',
+    ]);
+    expect(searchEntries([...entries], 'q=two')[0].id).toBe('two');
+  });
+  it('escapes local names and omits them entirely in private windows', () => {
+    const name = '<River & Sky>';
+    expect(newTabHTML([], undefined, undefined, '', false, name)).toContain(
+      '&lt;River &amp; Sky&gt;',
+    );
+    expect(newTabHTML([], undefined, undefined, '', true, name)).not.toContain(
+      'River',
+    );
+  });
   it('varies consecutive new-tab greetings even when random picks repeat', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
@@ -73,6 +130,27 @@ describe('command navigation', () => {
 });
 describe('library storage boundary', () => {
   afterEach(() => vi.useRealTimers());
+  it('keeps visits ordered across clock changes and skips unchanged titles', () => {
+    vi.useFakeTimers();
+    const changed = vi.fn(),
+      library = new BrowserLibrary(changed);
+    const a = 'https://a.test/',
+      b = 'https://b.test/';
+    vi.setSystemTime(5000);
+    library.visit(a, 'First', true);
+    vi.setSystemTime(2000);
+    library.visit(b, 'Second', true);
+    library.visit(b, 'Second', false);
+    expect(changed).toHaveBeenCalledTimes(2);
+    library.visit(b, 'Updated', false);
+    expect(library.data.history.map((x) => x.title)).toEqual([
+      'First',
+      'Updated',
+    ]);
+    vi.setSystemTime(6000);
+    library.visit(b, 'Updated', true);
+    expect(library.data.history.map((x) => x.visits)).toEqual([2, 1]);
+  });
   it('keeps unique visits, updates titles without counting a second visit, and groups bookmarks', () => {
     vi.useFakeTimers();
     const library = new BrowserLibrary(() => {});

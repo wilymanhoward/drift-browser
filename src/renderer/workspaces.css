@@ -1,0 +1,184 @@
+.chrome-dialog:has(.workspaces) {
+  width: min(438px, calc(100vw - 32px));
+  margin: auto;
+}
+.workspaces {
+  padding: 0 4px 3px;
+  overflow-wrap: anywhere;
+}
+.workspaces p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0 2px 14px;
+  font-size: 12px;
+}
+.workspaces h2 {
+  margin: 16px 2px 12px;
+  font-size: 14px;
+}
+.space-list {
+  display: grid;
+  gap: 3px;
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+.space-row,
+.space-switch,
+.space-new,
+.space-actions,
+.space-colors,
+.space-danger {
+  display: flex;
+  align-items: center;
+}
+.space-row {
+  padding-right: 9px;
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.space-row[data-current='true'] {
+  background: var(--input-bg);
+}
+.space-row:has(.space-switch:hover) {
+  background: var(--hover);
+}
+.space-switch {
+  height: 58px;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  padding: 0 11px;
+  text-align: left;
+}
+.space-switch:hover {
+  background: transparent;
+}
+.space-icon {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  flex: none;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: var(--radius);
+  color: color-mix(in srgb, var(--tint) 70%, var(--text));
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  font-size: 19px;
+}
+.space-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.space-label strong {
+  display: block;
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.space-label small,
+.space-switch kbd,
+.space-edit {
+  color: var(--muted);
+  font: 12px var(--font-ui);
+}
+.space-switch kbd {
+  font-size: 11px;
+}
+.space-edit:hover {
+  color: var(--text);
+  background: var(--hairline);
+}
+.space-new {
+  width: 100%;
+  gap: 9px;
+  height: 38px;
+  margin-top: 12px;
+  font-weight: 550;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.space-fields {
+  display: grid;
+  grid-template-columns: 1fr 92px;
+  gap: 12px;
+}
+.space-fields label,
+.workspaces legend {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.space-fields input {
+  display: block;
+  height: 36px;
+  padding: 0 11px;
+  margin-top: 6px;
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 14px;
+}
+.space-fields label:last-child input {
+  text-align: center;
+  font-size: 17px;
+}
+.workspaces fieldset {
+  border: none;
+  padding: 9px 1px 0;
+  margin: 16px 0 0;
+  min-width: 0;
+}
+.space-colors {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.space-colors > button[aria-pressed] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  border-radius: 50%;
+  background: var(--input-bg);
+}
+.space-colors > button[aria-pressed] {
+  color: white;
+}
+.space-colors button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 3px var(--muted);
+}
+.space-colors > button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.space-actions {
+  border-top: 1px solid var(--hairline);
+  margin-top: 20px;
+  padding-top: 13px;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.space-save:not(:disabled) {
+  background: var(--text);
+  color: var(--surface);
+}
+.space-save:hover {
+  opacity: 0.85;
+}
+.space-danger {
+  color: var(--error);
+  gap: 6px;
+  width: auto;
+  padding: 0 7px;
+}
+form .space-danger {
+  margin-right: auto;
+}

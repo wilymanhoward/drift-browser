@@ -29,14 +29,19 @@ test('Drift browser menu supports keyboard, zoom, settings and new windows', asy
         autoHideTopBar: false,
       });
     });
-    const open = () =>
-      page.getByRole('button', { name: 'Browser menu', exact: true }).click();
     const menu = page.getByRole('dialog', {
       name: 'Browser menu',
       exact: true,
     });
+    const open = async () => {
+      await page
+        .getByRole('button', { name: 'Browser menu', exact: true })
+        .click();
+      // The main process publishes the overlay asynchronously. Wait for it
+      // before testing an outside click or checking keyboard focus.
+      await expect(menu).toBeVisible();
+    };
     await open();
-    await expect(menu).toBeVisible();
     await expect(
       menu.getByRole('menuitem', { name: /^New tab/ }),
     ).toBeFocused();

@@ -8,16 +8,20 @@ import type {
   Session,
   WebContents,
 } from 'electron';
-import type Store from 'electron-store';
+import Store from './profile-store';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { mkdtemp, readFile, mkdir, rename, rm } from 'node:fs/promises';
-import { ElectronChromeExtensions } from 'electron-chrome-extensions';
 import {
-  installChromeWebStore,
-  uninstallExtension,
-  downloadExtension,
-} from 'electron-chrome-web-store';
+  mkdtemp,
+  readFile,
+  readdir,
+  mkdir,
+  rename,
+  rm,
+} from 'node:fs/promises';
+import type { ElectronChromeExtensions } from 'electron-chrome-extensions';
 import {
+  WEB_STORE_ORIGIN,
   WEB_STORE_URL,
   grantedPermissions,
   optionalPermissions,
@@ -33,6 +37,7 @@ import type {
 
 // How the profile's windows open, focus and close tabs for extensions.
 export interface ExtensionTabs {
+  existing(): { page: WebContents; win: BrowserWindow; active: boolean }[];
   open(
     url: string,
     active: boolean,
@@ -65,6 +70,7 @@ let crxProtocol = false;
 export class Extensions {
   error: string | null = null;
   private api: ElectronChromeExtensions | null = null;
+  private webStore?: typeof import('electron-chrome-web-store');
   private store: Store<{ hidden: unknown; approved: unknown }> | null = null;
   private hidden: string[] = [];
   // Permissions the user has agreed to, per extension, so an update that asks
@@ -87,20 +93,74 @@ export class Extensions {
     this.notify();
   };
   async load() {
+    // Profiles with extensions need their APIs and update checks immediately.
+    const installed = await readdir(this.path).then(
+      (entries) => entries.length > 0,
+      (error: NodeJS.ErrnoException) => error.code !== 'ENOENT',
+    );
+    if (installed) {
+      await this.ensureAPI();
+      await this.enableStore(true);
+    } else {
+      // Avoid the installer, updater and per-frame Store preload until a real
+      // Store visit, including links, restored tabs, popups and redirects.
+      app.on('web-contents-created', this.watchStore);
+    }
+  }
+  private watchStore = (_event: Electron.Event, page: WebContents) => {
+    if (page.session !== this.session) return;
+    page.on('did-start-navigation', this.onStoreNavigation);
+    page.on('will-redirect', this.onStoreNavigation);
+  };
+  private onStoreNavigation = (event: {
+    url: string;
+    isMainFrame: boolean;
+  }) => {
+    if (
+      !this.webStore &&
+      event.isMainFrame &&
+      event.url.startsWith(WEB_STORE_ORIGIN + '/')
+    )
+      void this.enableStore(false);
+  };
+  private async enableStore(installed: boolean) {
+    if (this.webStore) return;
+    try {
+      // Register preload and IPC synchronously before the first navigation
+      // commits. The main bundle is CommonJS, so no async import race.
+      const store: typeof import('electron-chrome-web-store') = createRequire(
+        __filename,
+      )('electron-chrome-web-store');
+      this.webStore = store;
+      app.off('web-contents-created', this.watchStore);
+      await store.installChromeWebStore({
+        session: this.session,
+        extensionsPath: this.path,
+        loadExtensions: installed,
+        beforeInstall: (details) => this.confirmInstall(details),
+      });
+    } catch (error) {
+      console.error('Extensions could not be loaded:', error);
+      this.error = 'Some extensions could not be loaded.';
+      this.changed();
+    }
+  }
+  private async ensureAPI() {
+    const { ElectronChromeExtensions } =
+      await import('electron-chrome-extensions');
+    if (this.api) return;
     if (!crxProtocol) {
       crxProtocol = true;
       // Toolbar icons are drawn by the chrome UI, which lives in the default session.
       ElectronChromeExtensions.handleCRXProtocol(sessions.defaultSession);
     }
     try {
-      const { default: ElectronStore } = await import('electron-store');
-      this.store = new ElectronStore<{ hidden: unknown; approved: unknown }>({
+      this.store = new Store<{ hidden: unknown; approved: unknown }>({
         name: 'extensions',
       });
-      const hidden = this.store.get('hidden');
+      const { hidden, approved } = this.store.read();
       if (Array.isArray(hidden))
         this.hidden = hidden.filter((id) => typeof id === 'string');
-      const approved = this.store.get('approved');
       if (approved && typeof approved === 'object' && !Array.isArray(approved))
         for (const [id, list] of Object.entries(approved))
           if (/^[a-p]{32}$/.test(id)) this.approved[id] = strings(list);
@@ -134,16 +194,10 @@ export class Extensions {
       this.review(extension);
     });
     this.session.extensions.on('extension-unloaded', this.changed);
-    try {
-      await installChromeWebStore({
-        session: this.session,
-        extensionsPath: this.path,
-        beforeInstall: (details) => this.confirmInstall(details),
-      });
-    } catch (error) {
-      console.error('Extensions could not be loaded:', error);
-      this.error = 'Some extensions could not be loaded.';
-    }
+    const existing = this.tabs.existing();
+    for (const { page, win } of existing) this.track(page, win);
+    for (const { page, active } of existing) if (active) this.activate(page);
+    this.changed();
   }
   private saveApproved() {
     try {
@@ -200,7 +254,7 @@ export class Extensions {
           allowFileAccess: false,
         });
       } else if (response === 2) {
-        await uninstallExtension(id, {
+        await this.webStore!.uninstallExtension(id, {
           session: this.session,
           extensionsPath: this.path,
         });
@@ -249,9 +303,11 @@ export class Extensions {
   // Returns a cleanup for when the page moves to another window.
   track(page: WebContents, win: BaseWindow) {
     const api = this.api;
-    if (!api) return () => {};
-    this.mute(() => api.addTab(page, win));
+    if (api) this.mute(() => api.addTab(page, win));
     return () => {
+      // Even if the API was loaded after track(), ensureAPI registered this page.
+      const api = this.api;
+      if (!api) return;
       if (!page.isDestroyed()) this.mute(() => api.removeTab(page));
     };
   }
@@ -340,7 +396,7 @@ export class Extensions {
         ? dialog.showMessageBox(win, options)
         : dialog.showMessageBox(options));
       if (response !== 1) return;
-      await uninstallExtension(command.id, {
+      await this.webStore!.uninstallExtension(command.id, {
         session: this.session,
         extensionsPath: this.path,
       });
@@ -358,14 +414,17 @@ export class Extensions {
   ): Promise<boolean> {
     if (!/^[a-p]{32}$/.test(id)) throw new Error('Invalid extension id.');
     if (this.session.extensions.getExtension(id)) return false;
-    if (!this.api) throw new Error('Extensions are unavailable.');
+    await this.enableStore(false);
+    if (!this.webStore) throw new Error('The Web Store could not be loaded.');
     const temp = path.resolve(app.getPath('userData'), 'Import Staging');
     await mkdir(temp, { recursive: true });
     const staging = await mkdtemp(path.join(temp, 'drift-extension-import-'));
     let destination: string | undefined;
     let loaded = false;
     try {
-      const downloaded = path.resolve(await downloadExtension(id, staging));
+      const downloaded = path.resolve(
+        await this.webStore.downloadExtension(id, staging),
+      );
       if (!downloaded.startsWith(staging + path.sep))
         throw new Error('Invalid extension download.');
       const manifest = JSON.parse(
@@ -471,6 +530,7 @@ export class Extensions {
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options));
     if (response !== 1) return { action: 'deny' };
+    if (!this.api) await this.ensureAPI();
     // What was shown is what is approved; the real package is checked again
     // when it loads.
     if (details.id) {

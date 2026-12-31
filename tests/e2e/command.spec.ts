@@ -316,6 +316,49 @@ test('command bar, history, folders, and internal new-tab navigation persist', a
   }
 });
 
+test('history pages stay bounded and search includes older visits', async () => {
+  const profile = test.info().outputPath('paged-history');
+  await mkdir(profile, { recursive: true });
+  const history = Array.from({ length: 201 }, (_, i) => ({
+    url: 'https://example.org/' + i,
+    title: i === 200 ? 'Oldest visit' : 'Saved page ' + i,
+    visits: 1,
+    lastVisited: 500 - i,
+  }));
+  await writeFile(
+    path.join(profile, 'library.json'),
+    JSON.stringify({ library: { bookmarks: [], history } }),
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (item): item is [string, string] => item[1] !== undefined,
+    ),
+  );
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({
+    args: ['.', '--user-data-dir=' + profile],
+    env,
+  });
+  try {
+    const chrome = await chromeWindow(app);
+    await chrome.evaluate(() => window.drift.action('show-history'));
+    const rows = chrome.locator('.library-row');
+    await expect(rows).toHaveCount(100);
+    const nav = chrome.getByRole('navigation', { name: 'History pages' });
+    await nav.getByText('Next').click();
+    await expect(rows.first()).toContainText('Saved page 100');
+    await nav.getByText('Next').click();
+    await expect(rows).toHaveCount(1);
+    await nav.getByText('Previous').click();
+    await chrome.getByLabel('Search history').fill('Oldest visit');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Oldest visit');
+    await chrome.getByLabel('Search history').fill('');
+    await expect(rows.first()).toContainText('Saved page 0');
+  } finally {
+    await app.close();
+  }
+});
 test('a corrupt library is reported and preserved', async () => {
   const profile = test.info().outputPath('corrupt-library');
   await mkdir(profile, { recursive: true });

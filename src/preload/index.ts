@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { injectBrowserAction } from 'electron-chrome-extensions/browser-action';
-import type { BrowserState, DriftAPI } from '../shared/browser';
+import type { BrowserUpdate, DriftAPI } from '../shared/browser';
 
 const api: DriftAPI = {
   update: (command) => ipcRenderer.invoke('drift:update', command),
@@ -15,8 +15,11 @@ const api: DriftAPI = {
   },
   navigate: (url) => ipcRenderer.invoke('drift:navigate', url),
   lens: (image, text) => ipcRenderer.invoke('drift:lens', image, text),
-  claude: (image, text) => ipcRenderer.invoke('drift:claude', image, text),
-  claudePage: (text) => ipcRenderer.invoke('drift:claude-page', text),
+  getProfileName: () => ipcRenderer.invoke('drift:profile-name'),
+  setProfileName: (name) => ipcRenderer.invoke('drift:set-profile-name', name),
+  chatImage: (image, text) =>
+    ipcRenderer.invoke('drift:chat-image', image, text),
+  chatPage: (text) => ipcRenderer.invoke('drift:chat-page', text),
   action: (action) => ipcRenderer.invoke('drift:action', action),
   tab: (command) => ipcRenderer.invoke('drift:tab', command),
   sidebar: (update) => ipcRenderer.invoke('drift:sidebar', update),
@@ -38,6 +41,7 @@ const api: DriftAPI = {
   workspace: (command) => ipcRenderer.invoke('drift:workspace', command),
   splitRatio: (ratio) => ipcRenderer.invoke('drift:split-ratio', ratio),
   getDownloads: () => ipcRenderer.invoke('drift:downloads'),
+  downloadHistory: () => ipcRenderer.invoke('drift:download-history'),
   download: (command) => ipcRenderer.invoke('drift:download', command),
   extension: (command) => ipcRenderer.invoke('drift:extension', command),
   onOverlay: (callback) => {
@@ -49,8 +53,10 @@ const api: DriftAPI = {
     return () => ipcRenderer.removeListener('drift:overlay', listener);
   },
   onState: (callback) => {
-    const listener = (_event: Electron.IpcRendererEvent, state: BrowserState) =>
-      callback(state);
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      state: BrowserUpdate,
+    ) => callback(state);
     ipcRenderer.on('drift:state', listener);
     return () => ipcRenderer.removeListener('drift:state', listener);
   },

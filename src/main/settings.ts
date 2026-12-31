@@ -1,4 +1,4 @@
-import type Store from 'electron-store';
+import Store from './profile-store';
 import { nativeTheme, dialog, nativeImage } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { readFile, writeFile, stat } from 'node:fs/promises';
@@ -10,7 +10,6 @@ export class SettingsStore {
   private store: Store<{ settings: unknown }> | null = null;
   async load(privateWindow: boolean) {
     try {
-      const { default: Store } = await import('electron-store');
       const store = new Store<{ settings: unknown }>({ name: 'settings' });
       const raw = store.get('settings');
       if (
@@ -91,6 +90,7 @@ export class SettingsStore {
       const ext = result.filePaths[0].split('.').pop()!.toLowerCase();
       this.set({
         ...this.value,
+        homeBackground: 'photo',
         wallpaper: `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${bytes.toString('base64')}`,
       });
     }
