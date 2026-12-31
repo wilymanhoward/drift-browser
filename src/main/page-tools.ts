@@ -6,7 +6,7 @@ import type {
   WebContents,
   MenuItemConstructorOptions,
 } from 'electron';
-import type Store from 'electron-store';
+import Store from './profile-store';
 import { isWebURL, SETTINGS_URL } from '../shared/navigation';
 import { listeners } from './listeners';
 import { parseZoom, zoomOrigin } from '../shared/page-tools';
@@ -41,7 +41,6 @@ export class ZoomPreferences {
   error: string | null = null;
   async load(privateWindow: boolean) {
     try {
-      const { default: Store } = await import('electron-store');
       const store = new Store<{ zoom: unknown }>({ name: 'zoom' });
       const saved = store.get('zoom');
       if (saved !== undefined) this.values = parseZoom(saved);
@@ -53,6 +52,19 @@ export class ZoomPreferences {
   }
 }
 export class PageTools {
+  private defaultZoom = 1;
+  setDefaultZoom(percent: number) {
+    const factor = percent / 100;
+    if (factor === this.defaultZoom) return;
+    this.defaultZoom = factor;
+    for (const child of this.win.contentView.children) {
+      const page = (child as Electron.WebContentsView).webContents;
+      if (!page || page.isDestroyed()) continue;
+      const origin = zoomOrigin(page.getURL());
+      if (origin && this.zoom.values[origin] === undefined)
+        page.setZoomFactor(factor);
+    }
+  }
   find: FindState | null = null;
   error: string | null = null;
   // Items extensions add through chrome.contextMenus.
@@ -167,7 +179,9 @@ export class PageTools {
   }
   private applyZoom(page: WebContents) {
     const origin = zoomOrigin(page.getURL());
-    page.setZoomFactor(origin ? (this.zoom.values[origin] ?? 1) : 1);
+    page.setZoomFactor(
+      origin ? (this.zoom.values[origin] ?? this.defaultZoom) : 1,
+    );
     this.changed();
   }
   closeFind() {
@@ -252,7 +266,9 @@ export class PageTools {
       const origin = zoomOrigin(page.getURL());
       const factor =
         action === 'zoom-reset'
-          ? 1
+          ? origin
+            ? this.defaultZoom
+            : 1
           : Math.max(
               0.25,
               Math.min(
@@ -265,6 +281,7 @@ export class PageTools {
             );
       if (origin) {
         const next = { ...this.zoom.values, [origin]: factor };
+        if (factor === this.defaultZoom) delete next[origin];
         const keys = Object.keys(next);
         if (keys.length > 2000) delete next[keys[0]];
         if (this.zoom.store) this.zoom.store.set('zoom', next);

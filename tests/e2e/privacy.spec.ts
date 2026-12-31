@@ -57,7 +57,7 @@ test('Shields block trackers, strip parameters, and isolate private windows', as
       .toBeGreaterThan(0);
     await chrome.evaluate(() => window.drift.action('show-shields'));
     await expect(
-      chrome.getByRole('dialog', { name: 'Shields', exact: true }),
+      chrome.getByRole('heading', { name: 'Shields', exact: true }),
     ).toBeVisible();
     await chrome
       .getByRole('checkbox', { name: 'Block ads and trackers for this site' })
@@ -67,7 +67,12 @@ test('Shields block trackers, strip parameters, and isolate private windows', as
         name: 'Block ads and trackers for this site',
       }),
     ).not.toBeChecked();
-    await chrome.getByLabel('Close dialog', { exact: true }).click();
+    await chrome.evaluate(async () =>
+      window.drift.tab({
+        type: 'close',
+        id: (await window.drift.getState()).activeTabId,
+      }),
+    );
     await chrome.evaluate(() => window.drift.action('reload'));
     await expect
       .poll(() =>
@@ -139,6 +144,9 @@ test('Shields block trackers, strip parameters, and isolate private windows', as
         return false;
       })
       .toBe(true);
+    await expect(
+      privateChrome.evaluate(() => window.drift.passwords({ type: 'list' })),
+    ).rejects.toThrow(/private windows/);
     await privateChrome.evaluate(
       (url) => window.drift.navigate(url),
       `${origin}/private`,

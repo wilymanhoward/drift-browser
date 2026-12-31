@@ -1,4 +1,6 @@
+import { isolatedPreferences } from './web-preferences';
 import { WebContentsView, nativeImage } from 'electron';
+import { readImageBody } from './image-body';
 import type { BrowserWindow, WebContents, WebFrameMain } from 'electron';
 import type { TabCardAnchor } from '../shared/browser';
 
@@ -85,25 +87,31 @@ export async function mediaAction(page: WebContents, action: MediaAction) {
 }
 // The page's cover art, fetched through its own session and shrunk, so the
 // card only ever shows a small data: image.
-const covers = new Map<string, string | null>();
-export async function mediaArtwork(page: WebContents, url: string) {
+async function mediaArtwork(page: WebContents, url: string) {
   if (!/^https?:\/\//i.test(url)) return null;
-  if (covers.has(url)) return covers.get(url)!;
-  let data: string | null = null;
   try {
-    const response = await page.session.fetch(url);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (response.ok && bytes.length <= 4 * 1024 * 1024) {
+    const response = await page.session.fetch(url, {
+      signal: AbortSignal.timeout(8000),
+    });
+    const bytes = await readImageBody(response, 4 * 1024 * 1024);
+    if (bytes) {
       const image = nativeImage.createFromBuffer(bytes);
-      if (!image.isEmpty())
-        data = image.resize({ width: 128, quality: 'good' }).toDataURL();
+      if (!image.isEmpty()) {
+        const { width, height } = image.getSize();
+        if (Math.max(width, height) <= 128) return image.toDataURL();
+        return image
+          .resize(
+            width >= height
+              ? { width: 128, quality: 'good' }
+              : { height: 128, quality: 'good' },
+          )
+          .toDataURL();
+      }
     }
   } catch {
-    data = null;
+    // Fall back to the site's icon.
   }
-  if (covers.size > 30) covers.delete(covers.keys().next().value!);
-  covers.set(url, data);
-  return data;
+  return null;
 }
 
 const WIDTH = 300;
@@ -125,7 +133,7 @@ const CARD_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <style id="theme"></style><style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;overflow:hidden}
-body{font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
+body{font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
 body.right{padding:${TOP}px ${NEAR}px ${BOTTOM}px ${FAR}px}
 .card{width:${WIDTH}px;height:${HEIGHT}px;padding:14px 16px 10px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:0 1px 2px #0000001a,0 10px 28px #0000002e;display:grid;grid-template-rows:auto auto auto;align-content:space-between}
 body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
@@ -133,7 +141,7 @@ body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22
 @keyframes enter{from{opacity:0;transform:translateX(-4px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){.card.enter{animation:none}}
 .top{display:flex;gap:12px;align-items:center;min-width:0}
-.art{width:40px;height:40px;flex:none;border-radius:6px;background:var(--input-bg) center/cover no-repeat;display:grid;place-items:center;font-size:16px;color:var(--muted)}
+.art{width:40px;height:40px;flex:none;border-radius:var(--radius);background:var(--input-bg) center/cover no-repeat;display:grid;place-items:center;font-size:16px;color:var(--muted)}
 .art img{width:18px;height:18px}
 .text{min-width:0;display:grid;gap:2px}
 .title{font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -147,7 +155,7 @@ input[type=range]:disabled{cursor:default}
 input[type=range]:focus{outline:none}
 .time{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;font-variant-numeric:tabular-nums}
 .controls{display:flex;justify-content:center;align-items:center;gap:18px}
-button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.6;cursor:pointer;transition:opacity 120ms}
+button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--radius);background:transparent;color:var(--text);opacity:.6;cursor:pointer;transition:opacity 120ms}
 button:hover{opacity:1}
 button.main{opacity:.9}
 button.main svg{width:20px;height:20px}
@@ -176,11 +184,13 @@ window.update = (d) => {
   if (d.theme != null) { $('theme').textContent = d.theme; document.body.classList.toggle('dark', d.dark); document.body.classList.toggle('right', d.side === 'right'); }
   if (d.animate) { card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter'); }
   $('title').textContent = d.title; $('artist').textContent = d.artist;
-  const art = $('art');
-  art.replaceChildren();
-  art.style.backgroundImage = d.artwork ? 'url("' + d.artwork + '")' : '';
-  if (!d.artwork && d.favicon) { const img = document.createElement('img'); img.src = d.favicon; img.alt = ''; art.append(img); }
-  else if (!d.artwork) art.textContent = '\\u266A';
+  if ('artwork' in d) {
+    const art = $('art');
+    art.replaceChildren();
+    art.style.backgroundImage = d.artwork ? 'url("' + d.artwork + '")' : '';
+    if (!d.artwork && d.favicon) { const img = document.createElement('img'); img.src = d.favicon; img.alt = ''; art.append(img); }
+    else if (!d.artwork) art.textContent = '\\u266A';
+  }
   $('toggle').innerHTML = d.paused ? ${JSON.stringify(PLAY_ICON)} : ${JSON.stringify(PAUSE_ICON)};
   $('toggle').setAttribute('aria-label', d.paused ? 'Play' : 'Pause');
   const seek = $('seek');
@@ -209,7 +219,10 @@ export class MediaCard {
   private tabId: string | null = null;
   private held = false;
   private hideTimer: ReturnType<typeof setTimeout> | undefined;
-  private pollTimer: ReturnType<typeof setInterval> | undefined;
+  private pollTimer?: ReturnType<typeof setTimeout>;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  private cover?: { url: string; data: Promise<string | null> };
+  private sentImage?: string | null;
   constructor(
     private win: BrowserWindow,
     private theme: () => { css: string; dark: boolean },
@@ -220,9 +233,7 @@ export class MediaCard {
     if (this.view && !this.view.webContents.isDestroyed()) return this.view;
     const view = new WebContentsView({
       webPreferences: {
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
+        ...isolatedPreferences,
       },
     });
     view.setBackgroundColor('#00000000');
@@ -239,6 +250,9 @@ export class MediaCard {
   async show(anchor: TabCardAnchor) {
     clearTimeout(this.hideTimer);
     if (this.tabId === anchor.id) return;
+    if (this.tabId) this.hide();
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
     const version = ++this.version;
     const view = this.ensure();
     await this.loaded;
@@ -264,25 +278,35 @@ export class MediaCard {
     if (!(await this.refresh(version, true))) return;
     this.win.contentView.addChildView(view);
     view.setVisible(true);
-    this.pollTimer = setInterval(() => void this.refresh(version, false), 500);
+    this.poll(version);
     void this.listen(version, view.webContents);
+  }
+  private poll(version: number) {
+    this.pollTimer = setTimeout(async () => {
+      if (await this.refresh(version, false)) this.poll(version);
+    }, 500);
   }
   // Sends the latest playback state to the card; false once there is none.
   private async refresh(version: number, first: boolean) {
     const id = this.tabId;
     const tab = id ? this.source.tab(id) : null;
     const page = id ? this.source.page(id) : null;
-    const status = page ? await mediaStatus(page) : null;
+    const status = page ? await mediaStatus(page).catch(() => null) : null;
     if (version !== this.version) return false;
     if (!tab || !page || !status) {
       this.hide();
       return false;
     }
-    const artwork = status.artwork
-      ? await mediaArtwork(page, status.artwork)
-      : null;
+    // Keep only this card's current cover. A slow fetch can span several
+    // seeks, and cached artwork must never cross profiles or tabs.
+    if (this.cover?.url !== status.artwork)
+      this.cover = {
+        url: status.artwork,
+        data: mediaArtwork(page, status.artwork),
+      };
+    const artwork = await this.cover.data;
     if (version !== this.version || !this.view) return false;
-    const { css, dark } = this.theme();
+    const image = artwork || tab.favicon;
     let site = tab.url;
     try {
       site = new URL(tab.url).hostname.replace(/^www\./, '');
@@ -290,19 +314,31 @@ export class MediaCard {
       /* Keeps the raw address. */
     }
     const payload = {
-      ...(first && { theme: css, dark, side: this.side(), animate: true }),
+      ...(first && this.initialStyle()),
       title: status.title || tab.title,
       artist: status.artist || site,
-      artwork,
-      favicon: tab.favicon,
+      ...(this.sentImage !== image && {
+        artwork,
+        favicon: artwork ? null : tab.favicon,
+      }),
       paused: status.paused,
       position: status.position,
       duration: status.duration,
     };
-    await this.view.webContents
-      .executeJavaScript(`window.update(${JSON.stringify(payload)})`)
-      .catch(() => undefined);
+    try {
+      await this.view.webContents.executeJavaScript(
+        `window.update(${JSON.stringify(payload)})`,
+      );
+    } catch {
+      if (version === this.version) this.hide();
+      return false;
+    }
+    if (version === this.version) this.sentImage = image;
     return version === this.version;
+  }
+  private initialStyle() {
+    const { css, dark } = this.theme();
+    return { theme: css, dark, side: this.side(), animate: true };
   }
   private async listen(version: number, page: WebContents) {
     while (version === this.version && !page.isDestroyed()) {
@@ -345,9 +381,13 @@ export class MediaCard {
   hide() {
     ++this.version;
     clearTimeout(this.hideTimer);
-    clearInterval(this.pollTimer);
+    clearTimeout(this.pollTimer);
     this.tabId = null;
+    this.cover = undefined;
+    this.sentImage = undefined;
     this.held = false;
+    if (!this.view || this.idleTimer) return;
+    this.idleTimer = setTimeout(() => this.dispose(), 5000);
     if (this.view && !this.view.webContents.isDestroyed()) {
       this.view.setVisible(false);
       void this.view.webContents
@@ -357,8 +397,13 @@ export class MediaCard {
   }
   dispose() {
     this.hide();
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    if (this.view && !this.win.isDestroyed())
+      this.win.contentView.removeChildView(this.view);
     if (this.view && !this.view.webContents.isDestroyed())
       this.view.webContents.close();
     this.view = null;
+    this.loaded = null;
   }
 }

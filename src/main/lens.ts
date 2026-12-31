@@ -36,17 +36,17 @@ export function lensUpload(input: unknown, text: unknown) {
   if (typeof text !== 'string' || text.length > MAX_TEXT)
     throw new Error('Invalid search text.');
   const boundary = `----DriftLens${randomUUID()}`;
-  const body = Buffer.concat([
+  const parts = [
     Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="encoded_image"; filename="image.${type.slice(6)}"\r\nContent-Type: ${type}\r\n\r\n`,
     ),
-    image,
+    Buffer.from(image.buffer, image.byteOffset, image.byteLength),
     Buffer.from(`\r\n--${boundary}--\r\n`),
-  ]);
+  ];
   return {
     url: lensURL(text),
     options: {
-      postData: [{ type: 'rawData' as const, bytes: body }],
+      postData: parts.map((bytes) => ({ type: 'rawData' as const, bytes })),
       extraHeaders: `Content-Type: multipart/form-data; boundary=${boundary}`,
     },
   };

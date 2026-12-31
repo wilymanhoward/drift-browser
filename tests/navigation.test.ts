@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { claudeURL, isWebURL, navigationURL } from '../src/shared/navigation';
+import {
+  chatCommand,
+  chatPrefix,
+  claudeURL,
+  isWebURL,
+  navigationURL,
+} from '../src/shared/navigation';
 
 describe('navigation trust boundary', () => {
   it('normalizes domains and preserves web addresses', () => {
@@ -95,6 +101,21 @@ describe('local PDF files', () => {
 });
 
 describe('/claude command', () => {
+  it('encodes GPT questions once and keeps attachments on a blank chat', () => {
+    expect(chatCommand(' /GpT A&B? ')).toMatchObject({
+      prompt: 'A&B?',
+      url: 'https://chatgpt.com/?q=A%26B%3F',
+      gpt: true,
+    });
+    expect(chatCommand('/gpt')?.prompt).toBe('');
+    expect(chatCommand('/gpt')?.url).toBe('https://chatgpt.com/');
+    expect(chatCommand('/gpt A&B?', true)?.url).toBe('https://chatgpt.com/');
+    expect(chatPrefix(' /gpt hello')).toBe(5);
+    for (const text of ['/gptx hello', 'https://chatgpt.com/', 'hello /gpt']) {
+      expect(chatCommand(text)).toBeNull();
+      expect(chatPrefix(text)).toBe(0);
+    }
+  });
   it('turns the prompt into an encoded claude.ai link and ignores other input', () => {
     expect(claudeURL('/claude hello world')).toBe(
       'https://claude.ai/new?q=hello%20world',

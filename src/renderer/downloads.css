@@ -1,0 +1,172 @@
+.chrome-dialog:has(.downloads-panel) {
+  width: min(456px, calc(100vw - 32px));
+  max-height: 80dvh;
+}
+.downloads-panel .transfers {
+  max-height: calc(80dvh - 128px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.transfer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: var(--radius);
+}
+.transfer:hover,
+.transfer-action:hover,
+.transfer-history:hover {
+  background: var(--hover);
+}
+.transfer-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  border-radius: var(--radius);
+  margin-right: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  flex: none;
+}
+.transfer-info {
+  min-width: 0;
+  flex: 1;
+  margin-right: 6px;
+}
+.transfer-name {
+  width: fit-content;
+  height: auto;
+  min-height: 0;
+  border-radius: 3px;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+}
+button.transfer-name {
+  cursor: pointer;
+}
+button.transfer-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.transfer-info [role='status'] {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.45;
+}
+.transfer-info progress {
+  appearance: none;
+  border-radius: 4px;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-top: 6px;
+  accent-color: var(--highlight);
+}
+.transfer-info progress::-webkit-progress-bar {
+  background: var(--hairline);
+}
+.transfer-info progress::-webkit-progress-value {
+  background: var(--highlight);
+  border-radius: 4px;
+}
+.transfer-info progress:indeterminate::-webkit-progress-bar {
+  background: repeating-linear-gradient(
+    120deg,
+    var(--hairline) 0 5px,
+    var(--muted) 5px 8px
+  );
+}
+.transfer-action,
+.transfer-history {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: var(--radius);
+  height: 30px;
+  width: 30px;
+  flex: none;
+}
+.transfer-action:hover,
+.transfer-history:hover {
+  color: var(--text);
+}
+.transfer-history {
+  width: 100%;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.downloads-panel .transfers {
+  border-bottom: 1px solid var(--hairline);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+.history-tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.history-tools label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+  color: var(--muted);
+  padding: 8px 10px;
+  background: var(--input-bg);
+  border-radius: var(--radius);
+}
+.history-tools label:focus-within {
+  outline: 2px solid var(--highlight);
+}
+.history-tools input[type='search'] {
+  font: inherit;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  color: var(--text);
+  border: 0;
+  outline: none;
+}
+.history-page .transfers h2 {
+  margin: 20px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.history-page .transfer {
+  padding: 12px 6px;
+}
+.history-page .transfer-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.history-page .preference-row {
+  flex-wrap: wrap;
+}
+.history-page .preference-row > span {
+  min-width: min(200px, 100%);
+}

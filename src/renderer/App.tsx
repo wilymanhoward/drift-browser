@@ -1,8 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import type {
+  CSSProperties,
+  DragEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
   Globe,
   LoaderCircle,
   Minus,
@@ -13,16 +28,18 @@ import {
   Plus,
   PanelLeftOpen,
   PanelLeftClose,
+  PanelRightOpen,
+  PanelRightClose,
   Volume2,
   VolumeX,
   CircleAlert,
-  Shield,
   Settings as SettingsIcon,
   Pin,
   Moon,
   Search,
   Star,
   Menu as MenuIcon,
+  VenetianMask,
   Download,
 } from 'lucide-react';
 import type {
@@ -34,10 +51,16 @@ import type {
   TabState,
   OverlayEvent,
 } from '../shared/browser';
-import { GROUP_COLORS, SPLIT_TOOLBAR_HEIGHT } from '../shared/browser';
+import {
+  GROUP_COLORS,
+  workspaceRows,
+  SPLIT_TOOLBAR_HEIGHT,
+  SIDEBAR_SLIDE,
+} from '../shared/browser';
+import { DEFAULT_WORKSPACE } from '../shared/power';
 import Overlay from './Overlay';
-import { useDownloads } from './Downloads';
-import Settings from './Settings';
+import { useDownloads } from './useDownloads';
+import { PanelBoundary, Settings } from './Panels';
 import FindBar from './FindBar';
 import { ExtensionActions, ExtensionsButton } from './Extensions';
 import { NEW_TAB_URL, SETTINGS_URL, isWebURL } from '../shared/navigation';
@@ -47,10 +70,25 @@ declare global {
     drift: DriftAPI;
   }
 }
+function DriftMark({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      className="drift-mark"
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      fill="currentColor"
+    >
+      <path d="M2 34a30 30 0 1 1 60 0C33 21 35 46 2 34M3 39C35 51 35 27 61 39A30 30 0 0 1 3 39" />
+    </svg>
+  );
+}
 function Favicon({ tab }: { tab: TabState }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (tab.loading) return <LoaderCircle size={16} className="spinner" />;
   if (tab.url === SETTINGS_URL) return <SettingsIcon size={16} />;
+  if (tab.url === NEW_TAB_URL) return <DriftMark />;
   if (tab.favicon && failed !== tab.favicon)
     return (
       <img
@@ -64,14 +102,118 @@ function Favicon({ tab }: { tab: TabState }) {
     );
   return <Globe size={16} />;
 }
+const title = (tab: TabState) =>
+  tab.title || (tab.loading ? 'Opening page…' : tab.url || 'No page open');
+
+interface TabRowActions {
+  hoverCard: (id: string, row: HTMLElement) => void;
+  dismissCard: (delay?: number) => void;
+  startDrag: (event: DragEvent<HTMLDivElement>, tab: TabState) => void;
+  endDrag: (id: string) => void;
+  tabCommand: (command: TabCommand) => void;
+}
+// Shell snapshots cross IPC as fresh objects. Primitive tab props let React
+// reuse every unaffected row, including its icon, close button and listeners.
+const TabRow = memo(function TabRow({
+  active,
+  color,
+  actions,
+  showDetails,
+  ...tab
+}: TabState & {
+  active: boolean;
+  color?: string;
+  actions: TabRowActions;
+  showDetails: boolean;
+}) {
+  const { hoverCard, dismissCard, startDrag, endDrag, tabCommand } = actions;
+  return (
+    <div
+      role="presentation"
+      className={`tab-row ${active ? 'active' : ''} ${tab.pinned ? 'essential' : 'regular'} ${tab.unloaded ? 'sleeping' : ''} ${color ? 'grouped' : ''}`}
+      style={
+        color
+          ? ({
+              '--group': color,
+            } as CSSProperties)
+          : undefined
+      }
+      data-tab-id={tab.id}
+      data-group-id={color ? tab.groupId : undefined}
+      draggable
+      onMouseEnter={(event) => hoverCard(tab.id, event.currentTarget)}
+      onMouseLeave={() => dismissCard(120)}
+      onMouseDown={(event) => {
+        dismissCard();
+        // A wheel press on a scrolling list starts autoscroll, which
+        // swallows the middle click that closes the tab.
+        if (event.button === 1) event.preventDefault();
+      }}
+      onDragStart={(event) => startDrag(event, tab)}
+      onDragEnd={() => endDrag(tab.id)}
+      onAuxClick={(event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+          tabCommand({ type: 'close', id: tab.id });
+        }
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        tabCommand({ type: 'menu', id: tab.id });
+      }}
+    >
+      <button
+        role="tab"
+        id={`tab-${tab.id}`}
+        aria-selected={active}
+        aria-busy={tab.loading}
+        aria-description={tab.unloaded ? 'Sleeping' : undefined}
+        tabIndex={active ? 0 : -1}
+        aria-label={title(tab)}
+        className="tab-select"
+        onClick={() => tabCommand({ type: 'select', id: tab.id })}
+      >
+        <Favicon tab={tab} />
+        <span className="tab-title">{title(tab)}</span>
+        {showDetails && tab.unloaded && (
+          <Moon size={12} aria-label="Sleeping" />
+        )}
+      </button>
+      {(tab.audible || tab.muted) && (
+        <button
+          className="audio"
+          aria-label={`${tab.muted ? 'Unmute' : 'Mute'} ${title(tab)}`}
+          title={tab.muted ? 'Unmute tab' : 'Mute tab'}
+          onClick={() => tabCommand({ type: 'mute', id: tab.id })}
+        >
+          {tab.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+        </button>
+      )}
+      {showDetails && (
+        <button
+          className="tab-close"
+          aria-label={`Close ${title(tab)}`}
+          title="Close tab"
+          onClick={() => tabCommand({ type: 'close', id: tab.id })}
+        >
+          <X size={13} />
+        </button>
+      )}
+    </div>
+  );
+});
 export default function App() {
   const [state, setState] = useState<BrowserState | null>(null);
+  // The default layout starts with an inert, offscreen toolbar. Keep its
+  // sliding frame, but wait for the first reveal to mount its controls.
+  const [toolbarMounted, setToolbarMounted] = useState(false);
   const latestState = useRef<BrowserState | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<OverlayEvent | null>(null);
   const sidebar = useRef<HTMLElement>(null);
   const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const dragged = useRef<string | null>(null);
+  const dragged = useRef<{ id: string; kind: 'tab' | 'group' } | null>(null);
+  const dropMark = useRef<HTMLElement | null>(null);
   const cardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -80,16 +222,106 @@ export default function App() {
   const splitting = useRef(false);
   const [bookmarkId, setBookmarkId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  // The group header a dragged tab is over, lit up as a drop target.
-  const [dropGroup, setDropGroup] = useState<string | null>(null);
-  const { items: downloads } = useDownloads();
-  const report = () => setInputError('The action could not be completed.');
+  const downloadState = useDownloads(state);
+  const { items: downloads } = downloadState;
+  const report = useCallback(
+    () => setInputError('The action could not be completed.'),
+    [],
+  );
   const action = (name: BrowserAction) => {
     void window.drift.action(name).catch(report);
   };
-  const tabCommand = (command: TabCommand) => {
-    void window.drift.tab(command).catch(report);
-  };
+  // Row listeners use refs so a cached row never keeps an old workspace
+  // snapshot alive. Keyboard navigation is handled by the list in visual order.
+  const rowActions = useMemo(() => {
+    const clearDrop = () => {
+      if (dropMark.current) delete dropMark.current.dataset.drop;
+      dropMark.current = null;
+    };
+    const finishDrag = () => {
+      clearDrop();
+      dragged.current = null;
+      sidebar.current?.removeAttribute('data-pinning');
+      sidebar.current?.removeAttribute('data-tab-drag');
+    };
+
+    const tabCommand = (command: TabCommand) => {
+      void window.drift.tab(command).catch(report);
+    };
+
+    // The hover card waits half a second, then follows the cursor from tab to tab
+    // without waiting again. The main process draws it over the page.
+    const hoverCard = (id: string, row: HTMLElement) => {
+      clearTimeout(cardTimer.current);
+      if (dragged.current) return;
+      const send = () => {
+        const aside = sidebar.current?.getBoundingClientRect();
+        if (!aside || !row.isConnected) return;
+        cardOpen.current = true;
+        void window.drift
+          .tabCard({
+            id,
+            top: Math.round(row.getBoundingClientRect().top),
+            edge: Math.round(
+              latestState.current?.sidebarPosition === 'right'
+                ? aside.left
+                : aside.right,
+            ),
+          })
+          .catch(() => undefined);
+      };
+      if (cardOpen.current) send();
+      else cardTimer.current = setTimeout(send, 500);
+    };
+    const dismissCard = (delay = 0) => {
+      clearTimeout(cardTimer.current);
+      const hide = () => {
+        cardOpen.current = false;
+        void window.drift.tabCard(null).catch(() => undefined);
+      };
+      if (!cardOpen.current) return;
+      if (delay) cardTimer.current = setTimeout(hide, delay);
+      else hide();
+    };
+
+    const beginTabDrag = (tab: TabState) => {
+      dismissCard();
+      dragged.current = { kind: 'tab', id: tab.id };
+      clearTimeout(hover.current);
+      sidebar.current?.setAttribute(
+        'data-tab-drag',
+        tab.pinned ? 'unpin' : tab.groupId ? 'ungroup' : 'move',
+      );
+      // Swap the workspace control in place so dragging never shifts a tab.
+      sidebar.current?.toggleAttribute('data-pinning', !tab.pinned);
+    };
+    const startDrag = (event: DragEvent<HTMLDivElement>, tab: TabState) => {
+      beginTabDrag(tab);
+      // A private type, so no other app (Explorer, a text box)
+      // accepts the drop and swallows it.
+      event.dataTransfer.setData('application/x-drift-tab', tab.id);
+      event.dataTransfer.effectAllowed = 'move';
+    };
+    const endDrag = (id: string) => {
+      // Nothing in Drift took the drop. Whatever the OS reports as
+      // the drop effect, the main process checks where the cursor
+      // is and only moves the tab if it left this window.
+      if (dragged.current?.kind === 'tab' && dragged.current.id === id)
+        tabCommand({ type: 'detach', id });
+      finishDrag();
+    };
+    return {
+      clearDrop,
+      finishDrag,
+      beginTabDrag,
+      tabCommand,
+      hoverCard,
+      dismissCard,
+      startDrag,
+      endDrag,
+    };
+  }, [report]);
+  const { clearDrop, finishDrag, tabCommand, dismissCard } = rowActions;
   const updateSidebar = (update: SidebarUpdate) => {
     void window.drift.sidebar(update).catch(report);
   };
@@ -100,20 +332,24 @@ export default function App() {
   };
   useEffect(() => {
     let received = false;
-    const unsubscribe = window.drift.onState((next) => {
-      received = true;
+    const publish = (next: BrowserState) => {
       latestState.current = next;
       if (next.overlay) clearTimeout(hover.current);
+      if (next.topbarVisible) setToolbarMounted(true);
       setState(next);
+    };
+    const unsubscribe = window.drift.onState((update) => {
+      const settings = update.settings ?? latestState.current?.settings;
+      const tabs = update.tabs ?? latestState.current?.tabs;
+      if (!settings || !tabs) return;
+      received = true;
+      publish({ ...update, settings, tabs });
     });
     const unsubscribeOverlay = window.drift.onOverlay(setOverlay);
     void window.drift
       .getState()
       .then((next) => {
-        if (!received) {
-          latestState.current = next;
-          setState(next);
-        }
+        if (!received) publish(next);
       })
       .catch(report);
     return () => {
@@ -124,13 +360,47 @@ export default function App() {
     };
   }, []);
   const topInset = state?.topInset;
+  const mode = state?.settings.visualMode;
+  const railExpanded = state?.sidebar.expanded;
+  const railWidth = state?.sidebar.width;
+  const lastExpanded = useRef(railExpanded);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const changed =
+      lastExpanded.current !== undefined &&
+      lastExpanded.current !== railExpanded;
+    lastExpanded.current = railExpanded;
+    if (!mode || mode === 'performance') {
+      root.removeAttribute('data-motion');
+      return;
+    }
+    root.dataset.motion = mode;
+    if (
+      !changed ||
+      state?.compact ||
+      state?.htmlFullscreen ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+    const duration = SIDEBAR_SLIDE[mode];
+    root.style.setProperty('--rail-time', duration + 'ms');
+    root.setAttribute('data-rail-slide', '');
+    const clear = () => root.removeAttribute('data-rail-slide');
+    const timer = setTimeout(clear, duration + 32);
+    return () => {
+      clearTimeout(timer);
+      clear();
+    };
+  }, [mode, railExpanded, railWidth, state?.compact, state?.htmlFullscreen]);
   // Before paint, so the chrome starts moving in the same frame as the bar.
   useLayoutEffect(() => {
     if (topInset !== undefined)
       document.documentElement.style.setProperty('--topinset', `${topInset}px`);
   }, [topInset]);
   const autoHide =
-    state?.settings.toolbarLayout === 'top' && state.settings.autoHideTopBar;
+    state?.settings.toolbarLayout === 'top' &&
+    state.settings.autoHideTopBar &&
+    state.settings.visualMode !== 'performance';
   useLayoutEffect(() => {
     // Eases --topinset only while the bar auto-hides, in step with the page.
     document.documentElement.toggleAttribute('data-topbar-slide', !!autoHide);
@@ -161,7 +431,28 @@ export default function App() {
   useEffect(() => {
     if (!state?.overlay) setOverlay(null);
   }, [state?.overlay]);
-  if (!state)
+  const tabs = state?.tabs;
+  const workspaceId = state?.activeWorkspaceId;
+  // Layout, download progress and selection updates can all reuse the last
+  // ordered tab snapshot. Only rebuild the grid when its input changes.
+  const grid = useMemo(() => {
+    if (!tabs || workspaceId === undefined) return null;
+    const { essentials, rows, members } = workspaceRows(
+      tabs,
+      workspaceId,
+      (t) => t,
+    );
+    const regular = members.size ? rows.flat() : (rows as TabState[]);
+    const listed = essentials.length ? essentials.concat(regular) : regular;
+    return { essentials, members, listed };
+  }, [tabs, workspaceId]);
+  useLayoutEffect(() => {
+    // Shortcuts and session restore can activate a tab outside the viewport.
+    sidebar.current
+      ?.querySelector('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [state?.activeTabId, state?.sidebar.expanded]);
+  if (!state || !grid)
     return (
       <aside aria-label="Browser sidebar">
         <p role="status">Opening Drift…</p>
@@ -169,47 +460,316 @@ export default function App() {
       </aside>
     );
   const expanded = state.sidebar.expanded;
-  const listed = state.tabs
-    .filter((t) => t.workspaceId === state.activeWorkspaceId)
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  // A group's tabs are listed together, where its first tab sits.
-  const visibleTabs: TabState[] = [];
-  for (const tab of listed)
-    if (!visibleTabs.includes(tab))
-      visibleTabs.push(
-        ...(tab.groupId && !tab.pinned
-          ? listed.filter((t) => t.groupId === tab.groupId && !t.pinned)
-          : [tab]),
-      );
+  // Pinned and locked icon-only rows never display close buttons.
+  // Keep the controls mounted across frequent hover expansion transitions.
+  const showDetails =
+    expanded || (!state.settings.lockCollapsed && state.settings.hoverExpand);
+  const groups = new Map(state.groups.map((group) => [group.id, group]));
+  const { essentials, members, listed } = grid;
   const groupOf = (tab: TabState) =>
-    tab.pinned ? undefined : state.groups.find((g) => g.id === tab.groupId);
+    tab.pinned || !tab.groupId ? undefined : groups.get(tab.groupId);
   // A folded group hides its tabs, except the one you are on.
   const folded = (tab: TabState) =>
     !!groupOf(tab)?.collapsed && tab.id !== state.activeTabId;
-  const groupHeader = (tab: TabState, index: number) => {
+  const visibleTabs = members.size
+    ? listed.filter((tab) => !folded(tab))
+    : listed;
+  const updateDrop = (
+    list: HTMLElement,
+    hit: Element,
+    event: { clientX: number; clientY: number },
+    drop: boolean,
+    native?: DragEvent<HTMLElement>,
+  ) => {
+    if (!dragged.current) return;
+    const { id, kind } = dragged.current;
+    const movingGroup = kind === 'group';
+    let mark = hit.closest<HTMLElement>(
+      '.tab-row,.tab-group,.workspace-label,.essentials-drop,.pin-divider,.new-tab',
+    );
+    // The grid has gaps between rows. Treat a gap as an edge of the
+    // adjacent row, and the blank space below the list as the end.
+    let appendPin = false;
+    if (!mark && hit.closest('.tabs')) {
+      // Empty cells in the final row of pinned tiles also belong to the grid.
+      if (expanded && essentials.length) {
+        const lastPin =
+          list.querySelectorAll<HTMLElement>('.tab-row.essential')[
+            essentials.length - 1
+          ];
+        if (
+          lastPin &&
+          event.clientY <= lastPin.getBoundingClientRect().bottom
+        ) {
+          for (const dx of [-5, 5]) {
+            const tile = document
+              .elementFromPoint(event.clientX + dx, event.clientY)
+              ?.closest<HTMLElement>('.tab-row.essential');
+            if (tile && list.contains(tile)) {
+              mark = tile;
+              break;
+            }
+          }
+          if (!mark) {
+            mark = lastPin;
+            appendPin = true;
+          }
+        }
+      }
+      if (!mark)
+        for (const offset of [-3, 3]) {
+          const near = document
+            .elementFromPoint(event.clientX, event.clientY + offset)
+            ?.closest<HTMLElement>('.tab-row,.tab-group,.workspace-label');
+          if (near && list.contains(near)) {
+            mark = near;
+            break;
+          }
+        }
+      mark ??= list.querySelector<HTMLElement>('.new-tab');
+    }
+    if (!mark || (movingGroup && mark.matches('.essential,.essentials-drop'))) {
+      clearDrop();
+      return;
+    }
+    if (native) {
+      native.preventDefault();
+      native.dataTransfer.dropEffect = 'move';
+    }
+    let command: Extract<TabCommand, { type: 'place' | 'move-group' }>;
+    const type = movingGroup ? 'move-group' : 'place';
+    const sourceId = movingGroup ? members.get(id)?.[0].id : id;
+    let hint: string;
+    const target = mark.dataset.tabId;
+    if (movingGroup && mark.dataset.groupId) {
+      // Snap to the outside of the whole folder, including any visible children.
+      const other = mark.dataset.groupId;
+      const block = members.get(other);
+      if (!block || other === id) {
+        clearDrop();
+        return;
+      }
+      const selector = '[data-group-id="' + CSS.escape(other) + '"]';
+      const nodes = list.querySelectorAll<HTMLElement>(selector);
+      const first = nodes[0],
+        last = nodes[nodes.length - 1];
+      const rect = mark.getBoundingClientRect();
+      const delta = event.clientY - rect.top - rect.height / 2;
+      const before =
+        mark === first
+          ? Math.abs(delta) < 3
+            ? listed.findIndex((t) => t.id === sourceId) >
+              listed.indexOf(block[0])
+            : delta < 0
+          : event.clientY <
+            (first.getBoundingClientRect().top +
+              last.getBoundingClientRect().bottom) /
+              2;
+      mark = before ? first : last;
+      command = {
+        type: 'move-group',
+        id,
+        position: before ? 'before' : 'after',
+        target: block[0].id,
+      };
+      hint = command.position;
+    } else if (target) {
+      const rect = mark.getBoundingClientRect();
+      const horizontal = expanded && mark.classList.contains('essential');
+      const delta = horizontal
+        ? event.clientX - rect.left - rect.width / 2
+        : event.clientY - rect.top - rect.height / 2;
+      const before = appendPin
+        ? false
+        : Math.abs(delta) < 3
+          ? listed.findIndex((t) => t.id === sourceId) >
+            listed.findIndex((t) => t.id === target)
+          : delta < 0;
+      command = {
+        type,
+        id,
+        position: before ? 'before' : 'after',
+        target,
+      };
+      hint = target === id ? '' : command.position;
+    } else if (mark.dataset.groupLast) {
+      command = {
+        type: 'place',
+        id,
+        position: 'after',
+        target: mark.dataset.groupLast,
+      };
+      hint = 'group';
+    } else {
+      const position = mark.classList.contains('essentials-drop')
+        ? 'pin'
+        : mark.classList.contains('new-tab')
+          ? 'end'
+          : 'start';
+      command =
+        position === 'pin'
+          ? { type: 'place', id, position }
+          : { type, id, position };
+      hint = position;
+    }
+    if (drop) {
+      finishDrag();
+      if (hint) tabCommand(command);
+    } else if (mark !== dropMark.current || mark.dataset.drop !== hint) {
+      clearDrop();
+      if (hint) {
+        mark.dataset.drop = hint;
+        dropMark.current = mark;
+      }
+    }
+  };
+  const handleTabDrag = (event: DragEvent<HTMLElement>) => {
+    updateDrop(
+      event.currentTarget,
+      event.target as Element,
+      event,
+      event.type === 'drop',
+      event,
+    );
+  };
+  const pullTab = (down: ReactPointerEvent<HTMLElement>) => {
+    if (down.pointerType !== 'mouse' || down.button !== 0 || dragged.current)
+      return;
+    const target = down.target as Element;
+    const row = target.closest<HTMLElement>('.tab-row');
+    if (!row || target.closest('.audio,.tab-close')) return;
+    const tab = listed.find((t) => t.id === row.dataset.tabId);
+    if (!tab) return;
+    const id = tab.id;
+    const list = down.currentTarget;
+    const strip = list.getBoundingClientRect();
+    const scroller = row.closest<HTMLElement>('.tabs')!;
+    const { pointerId, screenX, screenY } = down;
+    // Keep the original strip in screen coordinates even when dragging the
+    // last tab moves this entire window. Capture on the button for a click.
+    const originX = screenX - down.clientX;
+    const originY = screenY - down.clientY;
+    const source = target.closest<HTMLElement>('.tab-select') ?? row;
+    source.setPointerCapture(pointerId);
+    row.draggable = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let active = false;
+    let floating = false;
+    let scrollFrame = 0;
+    const cancelFloat = () => {
+      if (floating) tabCommand({ type: 'cancel-float', id });
+      floating = false;
+    };
+    const finish = () => {
+      controller.abort();
+      cancelAnimationFrame(scrollFrame);
+      row.draggable = true;
+      if (active) finishDrag();
+      if (row.hasPointerCapture(pointerId))
+        row.releasePointerCapture(pointerId);
+      else if (source.hasPointerCapture(pointerId))
+        source.releasePointerCapture(pointerId);
+    };
+    const cancel = () => {
+      cancelFloat();
+      finish();
+    };
+    const place = (clientX: number, clientY: number, drop: boolean) => {
+      const hit = document.elementFromPoint(clientX, clientY);
+      if (!hit || !list.contains(hit)) return clearDrop();
+      updateDrop(list, hit, { clientX, clientY }, drop);
+      if (
+        drop ||
+        !scroller.contains(hit) ||
+        scroller.scrollHeight <= scroller.clientHeight
+      )
+        return;
+      const bounds = scroller.getBoundingClientRect();
+      const direction =
+        clientY < bounds.top + 20 ? -1 : clientY > bounds.bottom - 20 ? 1 : 0;
+      if (direction)
+        scrollFrame = requestAnimationFrame(() => {
+          const before = scroller.scrollTop;
+          scroller.scrollTop += direction * 7;
+          if (before !== scroller.scrollTop) place(clientX, clientY, false);
+        });
+    };
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      const drop = event.type === 'pointerup';
+      if (!active) {
+        if (drop) return finish();
+        if (Math.hypot(event.screenX - screenX, event.screenY - screenY) < 5)
+          return;
+        active = true;
+        // A completed drag must not also click whichever button it crossed.
+        row.setPointerCapture(pointerId);
+        rowActions.beginTabDrag(tab);
+      }
+      cancelAnimationFrame(scrollFrame);
+      const x = Math.round(event.screenX),
+        y = Math.round(event.screenY);
+      const cx = x - originX,
+        cy = y - originY;
+      const gap = Math.max(
+        strip.left - cx,
+        cx - strip.right,
+        strip.top - cy,
+        cy - strip.bottom,
+      );
+      if (gap > (floating ? 0 : 28)) {
+        clearDrop();
+        if (drop && !floating) tabCommand({ type: 'float-tab', id, x, y });
+        floating = true;
+        tabCommand({ type: drop ? 'drop-tab' : 'float-tab', id, x, y });
+      } else {
+        cancelFloat();
+        place(cx, cy, drop);
+      }
+      if (drop) finish();
+    };
+    window.addEventListener('pointermove', move, { signal });
+    window.addEventListener('pointerup', move, { signal });
+    window.addEventListener(
+      'pointercancel',
+      (e) => {
+        if (e.pointerId === pointerId) cancel();
+      },
+      { signal },
+    );
+    window.addEventListener(
+      'lostpointercapture',
+      (e) => {
+        if (e.pointerId === pointerId && !row.hasPointerCapture(pointerId))
+          cancel();
+      },
+      { signal },
+    );
+    window.addEventListener('blur', cancel, { signal });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape' && active) {
+          e.preventDefault();
+          cancel();
+        }
+      },
+      { signal, capture: true },
+    );
+  };
+  const groupHeader = (tab: TabState) => {
     const group = groupOf(tab);
-    if (!group || visibleTabs[index - 1]?.groupId === group.id) return null;
-    const count = visibleTabs.filter((t) => t.groupId === group.id).length;
+    const tabs = group && members.get(group.id);
+    if (!group || tabs?.[0] !== tab) return null;
+    const count = tabs.length;
     return (
       <div
         key={`group-${group.id}`}
         className="tab-group"
-        data-drop={dropGroup === group.id || undefined}
+        data-group-id={group.id}
+        data-group-last={tabs[tabs.length - 1].id}
         style={{ '--group': GROUP_COLORS[group.color] } as CSSProperties}
-        onDragOver={(event) => {
-          if (!dragged.current) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'move';
-          setDropGroup(group.id);
-        }}
-        onDragLeave={() => setDropGroup(null)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDropGroup(null);
-          if (!dragged.current) return;
-          tabCommand({ type: 'group', id: dragged.current, group: group.id });
-          dragged.current = null;
-        }}
       >
         {renaming === group.id ? (
           <input
@@ -234,9 +794,19 @@ export default function App() {
           />
         ) : (
           <button
+            draggable
+            onDragStart={(event) => {
+              dismissCard();
+              clearTimeout(hover.current);
+              dragged.current = { kind: 'group', id: group.id };
+              sidebar.current?.setAttribute('data-tab-drag', 'group');
+              event.dataTransfer.setData('application/x-drift-group', group.id);
+              event.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragEnd={finishDrag}
             aria-expanded={!group.collapsed}
             aria-label={`${group.name} group, ${count} ${count === 1 ? 'tab' : 'tabs'}`}
-            title={`${group.name}: click to ${group.collapsed ? 'open' : 'fold'}, double-click to rename, right-click for color`}
+            title={`${group.name}: click to ${group.collapsed ? 'open' : 'fold'}, drag to move the group, double-click to rename, right-click for color`}
             onClick={(event) => {
               // The second click of a double-click renames instead.
               if (event.detail < 2)
@@ -256,6 +826,12 @@ export default function App() {
             {expanded && group.collapsed && (
               <span className="tab-group-count">{count}</span>
             )}
+            {expanded &&
+              (group.collapsed ? (
+                <ChevronRight size={14} />
+              ) : (
+                <ChevronDown size={14} />
+              ))}
           </button>
         )}
       </div>
@@ -265,7 +841,8 @@ export default function App() {
     (w) => w.id === state.activeWorkspaceId,
   )!;
   const addressLabel = (() => {
-    if (state.url === NEW_TAB_URL) return 'Search or type a URL';
+    if (state.url === NEW_TAB_URL) return 'New tab';
+    if (state.url === SETTINGS_URL) return 'Settings';
     try {
       return new URL(state.url).hostname || state.url;
     } catch {
@@ -292,9 +869,12 @@ export default function App() {
       .then(setBookmarkId)
       .catch(report);
   };
-  const firstRegular = visibleTabs.findIndex((t) => !t.pinned);
-  const hasEssentials = visibleTabs.some((t) => t.pinned);
+  const firstRegular = essentials.length;
+  const hasEssentials = essentials.length > 0;
   const topLayout = state.settings.toolbarLayout === 'top';
+  // A menu opened via a shortcut still needs a real anchor for placement.
+  // After first use keep controls mounted during both directions of the slide.
+  const controls = !topLayout || toolbarMounted || state.overlay === 'menu';
   // Like Brave, a downloads button appears once there is something to show,
   // with a ring for the progress of the downloads still running.
   const running = downloads.filter((d) => !d.done);
@@ -308,7 +888,7 @@ export default function App() {
         progress === null ? '' : `, ${Math.floor(progress * 100)}%`
       }`
     : 'Downloads';
-  const downloadsButton = downloads.length > 0 && (
+  const downloadsButton = controls && downloads.length > 0 && (
     <button
       className="downloads-button"
       aria-label={downloadsLabel}
@@ -323,7 +903,7 @@ export default function App() {
       <Download size={15} />
     </button>
   );
-  const menuButton = (
+  const menuButton = controls && (
     <button
       className="browser-menu-trigger"
       aria-label="Browser menu"
@@ -336,7 +916,7 @@ export default function App() {
     </button>
   );
   // Windows-style caption buttons; close turns red on hover, as on Windows 11.
-  const windowControls = (
+  const windowControls = controls && (
     <div className="window-controls" role="group" aria-label="Window">
       <button
         aria-label="Minimize window"
@@ -366,8 +946,8 @@ export default function App() {
       </button>
     </div>
   );
-  // Back, forward and reload share one glass capsule, as macOS groups toolbar buttons.
-  const navigation = (
+  // Keep the navigation controls together in either layout.
+  const navigation = controls && (
     <div className="capsule" role="group" aria-label="Navigation">
       <button
         aria-label="Back"
@@ -394,18 +974,26 @@ export default function App() {
       </button>
     </div>
   );
-  const addressButton = (
+  const addressButton = controls && (
     <button
       className="url-pill"
       aria-label="Edit web address"
-      title={state.url}
+      aria-description={addressLabel}
+      aria-haspopup="dialog"
+      title={state.url === NEW_TAB_URL ? addressLabel : state.url}
       onClick={() => action('open-command')}
     >
-      <Search size={14} />
-      <span>{addressLabel}</span>
+      {state.privateWindow ? (
+        <VenetianMask size={16} aria-label="Private window" />
+      ) : (
+        <Search size={14} />
+      )}
+      <span>
+        {!topLayout && state.url === NEW_TAB_URL ? 'Search' : addressLabel}
+      </span>
     </button>
   );
-  const bookmarkButton = (
+  const bookmarkButton = controls && (
     <button
       className="bookmark-star"
       aria-label={bookmarkId ? 'Remove bookmark' : 'Bookmark this page'}
@@ -416,7 +1004,15 @@ export default function App() {
       <Star size={14} fill={bookmarkId ? 'currentColor' : 'none'} />
     </button>
   );
-  const sidebarPin = !state.settings.lockCollapsed && (
+  const SidebarIcon =
+    state.sidebarPosition === 'right'
+      ? state.sidebar.pinned
+        ? PanelRightClose
+        : PanelRightOpen
+      : state.sidebar.pinned
+        ? PanelLeftClose
+        : PanelLeftOpen;
+  const sidebarPin = controls && !state.settings.lockCollapsed && (
     <button
       className="sidebar-pin"
       aria-label={state.sidebar.pinned ? 'Unpin sidebar' : 'Pin sidebar open'}
@@ -424,54 +1020,18 @@ export default function App() {
       aria-pressed={state.sidebar.pinned}
       onClick={() => updateSidebar({ pinned: !state.sidebar.pinned })}
     >
-      {state.sidebar.pinned ? (
-        <PanelLeftClose size={16} />
-      ) : (
-        <PanelLeftOpen size={16} />
-      )}
+      <SidebarIcon size={16} />
     </button>
   );
 
   const error = inputError || state.error || state.storageError;
   // The now-playing card follows the tab playing sound, or else the one
   // paused last in the list.
-  const playing =
-    state.tabs.find((tab) => tab.media === 'playing') ??
-    state.tabs.filter((tab) => tab.media === 'paused').at(-1);
-  const title = (tab: TabState) =>
-    tab.title || (tab.loading ? 'Opening page…' : tab.url || 'No page open');
-  // The hover card waits half a second, then follows the cursor from tab to tab
-  // without waiting again. The main process draws it over the page.
-  const hoverCard = (id: string, row: HTMLElement) => {
-    clearTimeout(cardTimer.current);
-    if (dragged.current) return;
-    const send = () => {
-      const aside = sidebar.current?.getBoundingClientRect();
-      if (!aside || !row.isConnected) return;
-      cardOpen.current = true;
-      void window.drift
-        .tabCard({
-          id,
-          top: Math.round(row.getBoundingClientRect().top),
-          edge: Math.round(
-            state.sidebarPosition === 'right' ? aside.left : aside.right,
-          ),
-        })
-        .catch(() => undefined);
-    };
-    if (cardOpen.current) send();
-    else cardTimer.current = setTimeout(send, 500);
-  };
-  const dismissCard = (delay = 0) => {
-    clearTimeout(cardTimer.current);
-    const hide = () => {
-      cardOpen.current = false;
-      void window.drift.tabCard(null).catch(() => undefined);
-    };
-    if (!cardOpen.current) return;
-    if (delay) cardTimer.current = setTimeout(hide, delay);
-    else hide();
-  };
+  let playing: TabState | undefined;
+  for (const tab of state.tabs) {
+    if (tab.media) playing = tab;
+    if (tab.media === 'playing') break;
+  }
   const collapse = () => {
     clearTimeout(hover.current);
     hover.current = setTimeout(() => {
@@ -481,6 +1041,7 @@ export default function App() {
         !current.overlay &&
         (current.compact || !current.sidebar.pinned) &&
         !resizing.current &&
+        !dragged.current &&
         !sidebar.current?.matches(':hover') &&
         (current.compact || !sidebar.current?.contains(document.activeElement))
       )
@@ -531,25 +1092,43 @@ export default function App() {
             {addressButton}
             {bookmarkButton}
           </div>
-          <ExtensionActions state={state} alignment="bottom left" />
-          {state.extensions && (
-            <div className="capsule" role="group" aria-label="Extensions menu">
-              <ExtensionsButton />
-            </div>
+          {controls && (
+            <>
+              <ExtensionActions state={state} alignment="bottom left" />
+              {state.extensions && (
+                <div
+                  className="capsule"
+                  role="group"
+                  aria-label="Extensions menu"
+                >
+                  <ExtensionsButton />
+                </div>
+              )}
+              <div className="capsule" role="group" aria-label="Sidebar">
+                {sidebarPin}
+              </div>
+              <div className="capsule">
+                {downloadsButton}
+                {menuButton}
+              </div>
+              {windowControls}
+            </>
           )}
-          <div className="capsule" role="group" aria-label="Sidebar">
-            {sidebarPin}
-          </div>
-          <div className="capsule">
-            {downloadsButton}
-            {menuButton}
-          </div>
-          {windowControls}
         </div>
       )}
       <aside
         ref={sidebar}
+        onPointerDown={pullTab}
+        onDragEnter={handleTabDrag}
+        onDragOver={handleTabDrag}
+        onDrop={handleTabDrag}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+            clearDrop();
+        }}
         aria-label="Browser sidebar"
+        data-side={state.sidebarPosition}
+        data-inset={state.settings.contentInset || undefined}
         className={`${expanded ? 'expanded' : 'collapsed'}${state.compact ? ' floating' : ''}`}
         style={{
           position: state.compact ? 'fixed' : 'relative',
@@ -605,25 +1184,26 @@ export default function App() {
               {expanded && navigation}
               {windowControls}
             </header>
-            <div className="sidebar-menu-trigger">
-              {downloadsButton}
+            <div className="sidebar-address">
+              {expanded ? (
+                <div className="address">
+                  {addressButton}
+                  {bookmarkButton}
+                </div>
+              ) : (
+                <button
+                  className="rail-search"
+                  aria-label="Edit web address"
+                  title={addressLabel}
+                  aria-description={addressLabel}
+                  aria-haspopup="dialog"
+                  onClick={() => action('open-command')}
+                >
+                  <Search size={16} />
+                </button>
+              )}
               {menuButton}
             </div>
-            {expanded ? (
-              <div className="address">
-                {addressButton}
-                {bookmarkButton}
-              </div>
-            ) : (
-              <button
-                className="rail-search"
-                aria-label="Edit web address"
-                title="Search or enter an address"
-                onClick={() => action('open-command')}
-              >
-                <Search size={16} />
-              </button>
-            )}
             <ExtensionActions
               state={state}
               alignment={
@@ -634,213 +1214,131 @@ export default function App() {
             />
           </>
         )}
-        {!hasEssentials && (
-          <div
-            className="essentials-drop"
-            onDragOver={(e) => {
-              if (dragged.current) e.preventDefault();
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              const tab = state.tabs.find((t) => t.id === dragged.current);
-              if (tab && !tab.pinned) tabCommand({ type: 'pin', id: tab.id });
-              dragged.current = null;
-            }}
+        <div className="essentials-drop">
+          <button
+            className="workspace-trigger"
+            aria-label={`Switch workspace, ${workspace.name}${state.privateWindow ? ', private window' : ''}`}
+            title={`${workspace.name} · ${state.privateWindow ? 'Private window · ' : ''}Switch workspace`}
+            aria-haspopup="dialog"
+            aria-expanded={state.overlay === 'workspaces'}
+            onClick={() => action('show-workspaces')}
           >
-            <button
-              aria-label={
-                state.tabs.find((t) => t.id === state.activeTabId)?.pinned
-                  ? 'Unpin current tab'
-                  : 'Pin current tab'
-              }
-              title="Essentials: drop a tab here to keep it"
-              onClick={() => tabCommand({ type: 'pin', id: state.activeTabId })}
-            >
-              <Pin size={14} />
-              {expanded && <span>Drop a tab here to keep it</span>}
-            </button>
+            {state.privateWindow ? (
+              <VenetianMask size={18} aria-label="Private window" />
+            ) : workspace.icon !== DEFAULT_WORKSPACE.icon ? (
+              <span aria-hidden="true" style={{ color: workspace.accent }}>
+                {workspace.icon}
+              </span>
+            ) : (
+              <DriftMark size={19} />
+            )}
+            {expanded && (
+              <>
+                <span className="workspace-name">{workspace.name}</span>
+                <ChevronsUpDown size={14} />
+              </>
+            )}
+          </button>
+          <div className="pin-target" aria-hidden="true">
+            <Pin size={16} />
+            {expanded && <span>Drop to pin</span>}
           </div>
-        )}
+        </div>
         <div
           role="tablist"
           aria-label="Open tabs"
           aria-orientation="vertical"
           aria-owns={visibleTabs.map((tab) => `tab-${tab.id}`).join(' ')}
         />
-        <div className="tabs" onScroll={() => dismissCard()}>
-          {visibleTabs.map((tab, index) => [
+        <div
+          className="tabs"
+          onScroll={() => dismissCard()}
+          onKeyDown={(event) => {
+            const button = event.target as HTMLElement;
+            if (button.getAttribute('role') !== 'tab') return;
+            const current = visibleTabs.findIndex(
+              (t) => 'tab-' + t.id === button.id,
+            );
+            if (current === -1) return;
+            const tab = visibleTabs[current];
+            if (
+              event.key === 'ContextMenu' ||
+              (event.shiftKey && event.key === 'F10')
+            ) {
+              event.preventDefault();
+              tabCommand({ type: 'menu', id: tab.id });
+              return;
+            }
+            if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+              event.preventDefault();
+              tabCommand({
+                type: 'move',
+                id: tab.id,
+                index: state.tabs.findIndex(
+                  (t) =>
+                    t.id ===
+                    visibleTabs[
+                      Math.max(
+                        0,
+                        Math.min(
+                          visibleTabs.length - 1,
+                          current + (event.key === 'ArrowUp' ? -1 : 1),
+                        ),
+                      )
+                    ].id,
+                ),
+              });
+              return;
+            }
+            const next =
+              event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? visibleTabs.length - 1
+                  : event.key === 'ArrowUp'
+                    ? (current - 1 + visibleTabs.length) % visibleTabs.length
+                    : event.key === 'ArrowDown'
+                      ? (current + 1) % visibleTabs.length
+                      : null;
+            if (next !== null) {
+              event.preventDefault();
+              tabCommand({ type: 'select', id: visibleTabs[next].id });
+              const buttons =
+                sidebar.current?.querySelectorAll<HTMLButtonElement>(
+                  '[role=tab]',
+                );
+              buttons?.[next]?.focus();
+            }
+          }}
+        >
+          {listed.map((tab, index) => [
+            !expanded && hasEssentials && index === firstRegular && (
+              <div
+                className="pin-divider"
+                key="pin-divider"
+                aria-hidden="true"
+              />
+            ),
             expanded && index === firstRegular && (
               <div className="workspace-label" key="workspace-label">
-                <span aria-hidden="true">{workspace.icon}</span>
-                <span>{workspace.name}</span>
+                <span>Tabs</span>
+                <span className="workspace-count" title="Unpinned tabs">
+                  {listed.length - firstRegular}
+                </span>
               </div>
             ),
-            groupHeader(tab, index),
+            groupHeader(tab),
             !folded(tab) && (
-              <div
+              <TabRow
                 key={tab.id}
-                role="presentation"
-                className={`tab-row ${tab.id === state.activeTabId ? 'active' : ''} ${tab.pinned ? 'essential' : 'regular'} ${tab.unloaded ? 'sleeping' : ''} ${groupOf(tab) ? 'grouped' : ''}`}
-                style={
-                  groupOf(tab)
-                    ? ({
-                        '--group': GROUP_COLORS[groupOf(tab)!.color],
-                      } as CSSProperties)
-                    : undefined
+                {...tab}
+                showDetails={showDetails && !tab.pinned}
+                active={tab.id === state.activeTabId}
+                color={
+                  groupOf(tab) ? GROUP_COLORS[groupOf(tab)!.color] : undefined
                 }
-                data-tab-id={tab.id}
-                draggable
-                onMouseEnter={(event) => hoverCard(tab.id, event.currentTarget)}
-                onMouseLeave={() => dismissCard(120)}
-                onMouseDown={(event) => {
-                  dismissCard();
-                  // A wheel press on a scrolling list starts autoscroll, which
-                  // swallows the middle click that closes the tab.
-                  if (event.button === 1) event.preventDefault();
-                }}
-                onDragStart={(event) => {
-                  dismissCard();
-                  dragged.current = tab.id;
-                  // A private type, so no other app (Explorer, a text box)
-                  // accepts the drop and swallows it.
-                  event.dataTransfer.setData('application/x-drift-tab', tab.id);
-                  event.dataTransfer.effectAllowed = 'move';
-                }}
-                onDragEnd={() => {
-                  // Nothing in Drift took the drop. Whatever the OS reports as
-                  // the drop effect, the main process checks where the cursor
-                  // is and only moves the tab if it left this window.
-                  if (dragged.current === tab.id)
-                    tabCommand({ type: 'detach', id: tab.id });
-                  dragged.current = null;
-                }}
-                onDragOver={(event) => {
-                  if (dragged.current) {
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragged.current) {
-                    const source = state.tabs.find(
-                      (t) => t.id === dragged.current,
-                    );
-                    if (source && source.pinned !== tab.pinned)
-                      tabCommand({ type: 'pin', id: source.id });
-                    // Dropped on a grouped tab it joins that group; on an
-                    // ungrouped one it leaves its own.
-                    if (source && !tab.pinned && source.groupId !== tab.groupId)
-                      tabCommand({
-                        type: 'group',
-                        id: source.id,
-                        group: tab.groupId ?? '',
-                      });
-                    tabCommand({
-                      type: 'move',
-                      id: dragged.current,
-                      index: state.tabs.findIndex((t) => t.id === tab.id),
-                    });
-                    dragged.current = null;
-                  }
-                }}
-                onAuxClick={(event) => {
-                  if (event.button === 1) {
-                    event.preventDefault();
-                    tabCommand({ type: 'close', id: tab.id });
-                  }
-                }}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  tabCommand({ type: 'menu', id: tab.id });
-                }}
-              >
-                <button
-                  role="tab"
-                  id={`tab-${tab.id}`}
-                  aria-selected={tab.id === state.activeTabId}
-                  tabIndex={tab.id === state.activeTabId ? 0 : -1}
-                  aria-label={title(tab)}
-                  className="tab-select"
-                  onClick={() => tabCommand({ type: 'select', id: tab.id })}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === 'ContextMenu' ||
-                      (event.shiftKey && event.key === 'F10')
-                    ) {
-                      event.preventDefault();
-                      tabCommand({ type: 'menu', id: tab.id });
-                      return;
-                    }
-                    if (
-                      event.altKey &&
-                      ['ArrowUp', 'ArrowDown'].includes(event.key)
-                    ) {
-                      event.preventDefault();
-                      tabCommand({
-                        type: 'move',
-                        id: tab.id,
-                        index: state.tabs.findIndex(
-                          (t) =>
-                            t.id ===
-                            visibleTabs[
-                              Math.max(
-                                0,
-                                Math.min(
-                                  visibleTabs.length - 1,
-                                  index + (event.key === 'ArrowUp' ? -1 : 1),
-                                ),
-                              )
-                            ].id,
-                        ),
-                      });
-                      return;
-                    }
-                    const next =
-                      event.key === 'Home'
-                        ? 0
-                        : event.key === 'End'
-                          ? visibleTabs.length - 1
-                          : event.key === 'ArrowUp'
-                            ? (index - 1 + visibleTabs.length) %
-                              visibleTabs.length
-                            : event.key === 'ArrowDown'
-                              ? (index + 1) % visibleTabs.length
-                              : null;
-                    if (next !== null) {
-                      event.preventDefault();
-                      tabCommand({ type: 'select', id: visibleTabs[next].id });
-                      const buttons =
-                        sidebar.current?.querySelectorAll<HTMLButtonElement>(
-                          '[role=tab]',
-                        );
-                      buttons?.[next]?.focus();
-                    }
-                  }}
-                >
-                  <Favicon tab={tab} />
-                  <span className="tab-title">{title(tab)}</span>
-                  {tab.unloaded && <Moon size={12} aria-label="Sleeping" />}
-                </button>
-                {(tab.audible || tab.muted) && (
-                  <button
-                    className="audio"
-                    aria-label={`${tab.muted ? 'Unmute' : 'Mute'} ${title(tab)}`}
-                    title={tab.muted ? 'Unmute tab' : 'Mute tab'}
-                    onClick={() => tabCommand({ type: 'mute', id: tab.id })}
-                  >
-                    {tab.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                  </button>
-                )}
-                <button
-                  className="tab-close"
-                  aria-label={`Close ${title(tab)}`}
-                  title="Close tab"
-                  onClick={() => tabCommand({ type: 'close', id: tab.id })}
-                >
-                  <X size={13} />
-                </button>
-              </div>
+                actions={rowActions}
+              />
             ),
           ])}
           <button
@@ -851,12 +1349,13 @@ export default function App() {
           >
             <Plus size={17} />
             <span>New tab</span>
+            <span className="tab-drop-label" aria-hidden="true" />
+            {expanded && <kbd>{state.settings.shortcuts['new-tab']}</kbd>}
           </button>
         </div>
         {playing && (
           <div className="now-playing" role="group" aria-label="Now playing">
-            {/* A record that spins while it plays and shrinks back when
-                paused; hovering it opens the controls beside the sidebar. */}
+            {/* Hovering the record reveals the controls beside the sidebar. */}
             <button
               className={`disc${playing.media === 'playing' ? ' playing' : ''}`}
               aria-label={`${playing.media === 'playing' ? 'Pause' : 'Play'} ${title(playing)}`}
@@ -947,14 +1446,8 @@ export default function App() {
               ))}
             </div>
           )}
+          {!topLayout && downloadsButton}
           {!topLayout && state.extensions && <ExtensionsButton />}
-          <button
-            aria-label="Shields"
-            title="Shields"
-            onClick={() => action('show-shields')}
-          >
-            <Shield size={16} />
-          </button>
           {!topLayout && expanded && sidebarPin}
         </footer>
         <span role="status" className="sr-only">
@@ -1144,7 +1637,6 @@ export default function App() {
                     ? state.sidebar.width
                     : state.settings.collapsedWidth
                   : 0),
-              borderRadius: state.settings.radius,
             }}
           />
         )}
@@ -1179,11 +1671,20 @@ export default function App() {
             }}
           >
             <div className="dialog-content">
-              <Settings state={state} />
+              <PanelBoundary>
+                <Settings state={state} downloads={downloadState} />
+              </PanelBoundary>
             </div>
           </div>
         )}
-      {overlay && <Overlay key={overlay.kind} event={overlay} state={state} />}
+      {overlay && (
+        <Overlay
+          key={overlay.kind}
+          event={overlay}
+          state={state}
+          downloads={downloadState}
+        />
+      )}
     </>
   );
 }

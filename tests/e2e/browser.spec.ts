@@ -36,7 +36,15 @@ test('Phase 1 browses with isolated content and working window controls', async 
       ).toBeNull();
     const errors: string[] = [];
     chrome.on('pageerror', (error) => errors.push(error.message));
-    await expect(chrome.getByRole('complementary')).toHaveCSS('width', '44px');
+    await expect(chrome.getByRole('complementary')).toHaveCSS('width', '40px');
+    await chrome.evaluate(async () => {
+      const { settings } = await window.drift.getState();
+      await window.drift.settings({
+        ...settings,
+        toolbarLayout: 'sidebar',
+        contentInset: true,
+      });
+    });
     await pinSidebar(chrome);
     await expect(chrome.getByLabel('Edit web address')).toBeVisible();
     await expect(chrome.getByRole('complementary')).toHaveCSS('width', '208px');
@@ -172,6 +180,14 @@ test('hover-expanded window controls stay reachable across the header', async ()
   try {
     const chrome = await chromeWindow(app);
     const sidebar = chrome.getByRole('complementary');
+    await chrome.evaluate(async () => {
+      const { settings } = await window.drift.getState();
+      await window.drift.settings({
+        ...settings,
+        toolbarLayout: 'sidebar',
+        lockCollapsed: false,
+      });
+    });
     await chrome.mouse.move(16, 140);
     await expect(sidebar).toHaveCSS('width', '208px');
     // Reproduce the native mouse-exit event when entering the draggable label.

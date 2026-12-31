@@ -1,4 +1,4 @@
-import type Store from 'electron-store';
+import Store from './profile-store';
 import { BackgroundSave } from './background-save';
 import { isWebURL } from '../shared/navigation';
 
@@ -15,8 +15,7 @@ export class SiteIcons {
   private saver: BackgroundSave | null = null;
   async load() {
     try {
-      const { default: ElectronStore } = await import('electron-store');
-      const store = new ElectronStore<{ icons: unknown }>({
+      const store = new Store<{ icons: unknown }>({
         name: 'site-icons',
       });
       const raw = store.get('icons');
@@ -39,11 +38,8 @@ export class SiteIcons {
     this.icons.delete(origin);
     this.icons.set(origin, icon);
     // The least recently learned icons go first.
-    for (const old of [...this.icons.keys()].slice(
-      0,
-      Math.max(0, this.icons.size - MAX_SITES),
-    ))
-      this.icons.delete(old);
+    while (this.icons.size > MAX_SITES)
+      this.icons.delete(this.icons.keys().next().value!);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       // Kept in memory if it fails; the next new icon saves again.

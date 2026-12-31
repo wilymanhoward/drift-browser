@@ -1,4 +1,5 @@
-import { WebContentsView } from 'electron';
+import { isolatedPreferences } from './web-preferences';
+import { screen, WebContentsView } from 'electron';
 import type { BrowserWindow, WebContents } from 'electron';
 import type { TabCardAnchor, TabState } from '../shared/browser';
 
@@ -38,11 +39,43 @@ export async function readDescription(page: WebContents) {
   }
 }
 // A small JPEG of the page; background tabs are captured without being shown.
-export async function readSnapshot(page: WebContents) {
+export async function readSnapshot(
+  page: WebContents,
+  viewport?: Electron.Rectangle,
+  owner?: BrowserWindow,
+) {
   try {
-    const image = await page.capturePage(undefined, { stayHidden: true });
+    let rect: Electron.Rectangle | undefined;
+    let target = WIDTH * 2;
+    if (viewport && viewport.width > 0 && viewport.height > 0) {
+      // The preview shows a 16:9 center-top crop. Read back only pixels
+      // that can be visible, especially in tall, narrow split panes.
+      const width = Math.min(
+        viewport.width,
+        Math.ceil((viewport.height * 16) / 9),
+      );
+      const height = Math.min(
+        viewport.height,
+        Math.ceil((viewport.width * 9) / 16),
+      );
+      rect = {
+        x: Math.floor((viewport.width - width) / 2),
+        y: 0,
+        width,
+        height,
+      };
+      if (owner && !owner.isDestroyed()) {
+        const scale = screen.getDisplayMatching(owner.getBounds()).scaleFactor;
+        target = Math.ceil(WIDTH * Math.min(scale, 2));
+      }
+    }
+    const image = await page.capturePage(rect, { stayHidden: true });
     if (image.isEmpty()) return null;
-    const jpeg = image.resize({ width: WIDTH * 2, quality: 'good' }).toJPEG(72);
+    const scaled =
+      image.getSize().width > target
+        ? image.resize({ width: target, quality: 'good' })
+        : image;
+    const jpeg = scaled.toJPEG(72);
     return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
   } catch {
     return null;
@@ -56,16 +89,16 @@ const CARD_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <style id="theme"></style><style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent;overflow:hidden}
-body{font:12px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text','Inter Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:-.005em;color:var(--text);-webkit-font-smoothing:antialiased;font-synthesis:none;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
+body{font:12px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:-.005em;color:var(--text);-webkit-font-smoothing:antialiased;font-synthesis:none;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
 body.right{padding:${TOP}px ${NEAR}px ${BOTTOM}px ${FAR}px}
-.card{width:${WIDTH}px;padding:6px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #1e14502e;overflow:hidden}
+.card{width:${WIDTH}px;padding:6px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;overflow:hidden}
 body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
 .card.enter{animation:enter 140ms cubic-bezier(.33,1,.68,1)}
 body.right .card.enter{animation-name:enter-right}
 @keyframes enter{from{opacity:0;transform:translateX(-4px) scale(.98)}}
 @keyframes enter-right{from{opacity:0;transform:translateX(4px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){.card.enter{animation:none}}
-.shot{display:block;width:100%;aspect-ratio:16/9;border-radius:calc(var(--radius) - 6px);background:var(--input-bg) center top/cover no-repeat;border:.5px solid var(--hairline)}
+.shot{display:block;width:100%;aspect-ratio:16/9;border-radius:var(--radius);background:var(--input-bg) center top/cover no-repeat;border:.5px solid var(--hairline)}
 .body{padding:8px 6px 4px;display:grid;gap:4px}
 .site{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;min-width:0}
 .site img,.site .dot{width:14px;height:14px;flex:none;border-radius:4px}
@@ -124,6 +157,7 @@ function ago(time: number) {
 export class TabCard {
   private view: WebContentsView | null = null;
   private loaded: Promise<unknown> | null = null;
+  private idleTimer?: ReturnType<typeof setTimeout>;
   private version = 0;
   private shown: string | null = null;
   constructor(
@@ -139,9 +173,7 @@ export class TabCard {
     if (this.view && !this.view.webContents.isDestroyed()) return this.view;
     const view = new WebContentsView({
       webPreferences: {
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
+        ...isolatedPreferences,
         // Favicons load from the same session as the tab, so private windows stay private.
         partition: this.partition,
       },
@@ -161,6 +193,8 @@ export class TabCard {
     anchor: TabCardAnchor,
     details: () => Promise<TabCardDetails | null>,
   ) {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
     const version = ++this.version;
     const view = this.ensure();
     const [tab] = await Promise.all([details(), this.loaded]);
@@ -206,6 +240,7 @@ export class TabCard {
         `window.render(${JSON.stringify(payload)})`,
       );
     } catch {
+      if (version === this.version) this.hide();
       return;
     }
     if (version !== this.version || this.win.isDestroyed()) return;
@@ -234,13 +269,21 @@ export class TabCard {
   hide() {
     ++this.version;
     this.shown = null;
-    if (this.view && !this.view.webContents.isDestroyed())
-      this.view.setVisible(false);
+    if (!this.view || this.idleTimer) return;
+    if (!this.view.webContents.isDestroyed()) this.view.setVisible(false);
+    // Reuse the renderer while moving across the sidebar, then release it.
+    this.idleTimer = setTimeout(() => this.dispose(), 5000);
   }
   dispose() {
     ++this.version;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.shown = null;
+    if (this.view && !this.win.isDestroyed())
+      this.win.contentView.removeChildView(this.view);
     if (this.view && !this.view.webContents.isDestroyed())
       this.view.webContents.close();
     this.view = null;
+    this.loaded = null;
   }
 }

@@ -5,6 +5,8 @@ import globals from 'globals';
 export default tseslint.config(
   {
     ignores: [
+      '.claude/worktrees/**',
+      '.taste/app-kit/**',
       'dist/**',
       'node_modules/**',
       'test-results/**',

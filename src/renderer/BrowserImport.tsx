@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import type {
   BrowserImportResult,
   BrowserImportSource,
@@ -80,11 +80,9 @@ export default function BrowserImport({
       className="settings-card settings-fields browser-import"
       aria-busy={busy || loading}
     >
-      <h2>Bring your browser data into Drift</h2>
       <p className="panel-note">
-        Choose a detected profile and what to import. Bookmarks merge with your
-        existing collection; duplicate addresses are skipped. Selected
-        preferences replace only their matching Drift settings.
+        Choose a profile and what to bring over. Drift skips duplicate bookmarks
+        and replaces only the settings you select.
       </p>
       {error && (
         <p role="alert" className="error">
@@ -112,6 +110,9 @@ export default function BrowserImport({
                 setResult(null);
               }}
             >
+              <button type="button" aria-hidden="true">
+                {createElement('selectedcontent')}
+              </button>
               {[...new Set(sources.map((source) => source.browser))].map(
                 (browser) => (
                   <optgroup key={browser} label={browser}>

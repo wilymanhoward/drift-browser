@@ -72,6 +72,43 @@ test('each new tab gets a fresh greeting while search and favourites stay usable
     await page.screenshot({
       path: test.info().outputPath('newtab-greeting.png'),
     });
+    expect(
+      await page.evaluate(async () => {
+        const fonts = await document.fonts.load('420 36px Newsreader');
+        return (
+          fonts.length > 0 &&
+          getComputedStyle(document.querySelector('form')!).backdropFilter ===
+            'none'
+        );
+      }),
+    ).toBe(true);
+    const count = await chrome.evaluate(
+      async () => (await window.drift.getState()).tabs.length,
+    );
+    // Electron intercepts both links before navigation. Resolve both hit
+    // targets first so Playwright never waits for a document commit.
+    const links = await Promise.all(
+      ['Tabs', 'Bookmarks'].map(async (name) => ({
+        name,
+        box: await page.getByRole('link', { name, exact: true }).boundingBox(),
+      })),
+    );
+    for (const { name, box } of links) {
+      if (!box) throw new Error(`Missing Home link: ${name}`);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      const dialog = chrome.getByRole('dialog', {
+        name: name === 'Tabs' ? 'Search and navigate' : 'Bookmarks',
+        exact: true,
+      });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Close dialog' }).click();
+      await expect(dialog).toBeHidden();
+      expect(
+        await chrome.evaluate(
+          async () => (await window.drift.getState()).tabs.length,
+        ),
+      ).toBe(count);
+    }
   } finally {
     await app.close();
   }

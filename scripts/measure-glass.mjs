@@ -8,7 +8,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 const root = path.resolve('test-results', `frost-${Date.now()}`);
 await mkdir(root, { recursive: true });
 const samples = [];
-for (const glass of [false, true, false, true]) {
+for (const mode of ['performance', 'balance', 'appearance']) {
   const app = await electron.launch({
     args: [
       '.',
@@ -29,14 +29,17 @@ for (const glass of [false, true, false, true]) {
     await chrome.waitForFunction(
       () => typeof window.drift?.getState === 'function',
     );
-    await chrome.evaluate(async (glassEffect) => {
+    await chrome.evaluate(async (visualMode) => {
       const s = await window.drift.getState();
       await window.drift.settings({
         ...s.settings,
         theme: 'dark',
-        glassEffect,
+        visualMode,
       });
-    }, glass);
+    }, mode);
+    await chrome.waitForFunction(
+      async () => !(await window.drift.getState()).loading,
+    );
     const surface = await app.evaluate(async ({ webContents }) => {
       const home = webContents
         .getAllWebContents()
@@ -45,16 +48,19 @@ for (const glass of [false, true, false, true]) {
       if (home.isLoading())
         await new Promise((resolve) => home.once('did-finish-load', resolve));
       return home.executeJavaScript(`({
-        blur: getComputedStyle(document.querySelector('main')).backdropFilter,
+        blur: getComputedStyle(document.querySelector('form')).backdropFilter,
         blurLayers: [...document.querySelectorAll('*')].filter(e => !['none','blur(0px)'].includes(getComputedStyle(e).backdropFilter)).length,
         animations: document.getAnimations().length,
-        clock: document.querySelector('#clock').textContent
+        reduced: matchMedia('(prefers-reduced-transparency: reduce)').matches
       })`);
     });
-    assert.equal(surface.blur, glass ? 'blur(20px)' : 'none');
+    const glass = mode !== 'performance' && !surface.reduced;
     assert.equal(surface.blurLayers, glass ? 1 : 0);
-    assert.equal(surface.animations, 0);
-    assert.ok(surface.clock);
+    if (glass)
+      assert.ok(
+        surface.blur.includes(mode === 'balance' ? 'blur(10px)' : 'blur(24px)'),
+      );
+    else assert.equal(surface.blur, 'none');
     await app.evaluate(({ app }) => app.getAppMetrics());
     await new Promise((resolve) => setTimeout(resolve, 10000));
     const metrics = await app.evaluate(({ app }) =>
@@ -65,7 +71,7 @@ for (const glass of [false, true, false, true]) {
       })),
     );
     samples.push({
-      glass,
+      mode,
       surface,
       privateMB: Math.round(
         metrics.reduce((n, m) => n + (m.privateKB ?? 0), 0) / 1024,
@@ -73,7 +79,7 @@ for (const glass of [false, true, false, true]) {
       cpuPercent: Number(metrics.reduce((n, m) => n + m.cpu, 0).toFixed(2)),
     });
     console.log(JSON.stringify(samples.at(-1)));
-    if (glass) {
+    {
       const png = await app.evaluate(async ({ webContents }) => {
         const home = webContents
           .getAllWebContents()
@@ -81,7 +87,7 @@ for (const glass of [false, true, false, true]) {
         return (await home.capturePage()).toPNG().toString('base64');
       });
       await writeFile(
-        path.join(root, 'home-dark.png'),
+        path.join(root, 'home-' + mode + '.png'),
         Buffer.from(png, 'base64'),
       );
     }
@@ -95,7 +101,7 @@ await writeFile(
     {
       measuredAt: new Date().toISOString(),
       method:
-        'Two alternating fresh profiles per mode, dark home, 10s idle. All Electron process private bytes and aggregate CPU; excludes GPU VRAM and OS compositor memory.',
+        'One fresh profile per mode, dark home, 10s idle. All Electron process private bytes and aggregate CPU. Excludes GPU VRAM and OS compositor memory.',
       samples,
     },
     null,

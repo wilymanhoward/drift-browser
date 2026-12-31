@@ -1,15 +1,20 @@
 export const SIDEBAR_WIDTH = 208;
-export const COLLAPSED_WIDTH = 44;
+export const COLLAPSED_WIDTH = 40;
 export const CONTENT_INSET = 8;
 // Height of the top toolbar in the top layout; keep in sync with --topbar in
 // renderer/style.css.
-export const TOP_BAR = 40;
+export const TOP_BAR = 36;
 export const SPLIT_TOOLBAR_HEIGHT = 32;
 // Strip kept free of page content when the toolbar auto-hides, so hovering it reveals the bar.
 export const HOT_ZONE = 4;
 // Duration in ms of the toolbar's slide; keep in sync with --topbar-slide in
 // renderer/style.css.
 export const TOPBAR_SLIDE = 220;
+export const SIDEBAR_SLIDE = {
+  performance: 0,
+  balance: 160,
+  appearance: 220,
+} as const;
 export const ACTIONS = [
   'find',
   'zoom-in',
@@ -37,6 +42,7 @@ export const ACTIONS = [
   'show-settings',
   'show-workspaces',
   'show-downloads',
+  'download-history',
   'show-extensions',
   'compact',
   'split',
@@ -62,7 +68,32 @@ export interface TabState {
   // The tab group it belongs to, if any.
   groupId?: string;
 }
-// Tab group colors, as in Chrome's palette.
+// A group occupies the slot of its first member, even after a session
+// restore or a keyboard move left its members apart in the backing list.
+export function workspaceRows<T>(
+  tabs: T[],
+  workspaceId: string,
+  stateOf: (tab: T) => TabState,
+) {
+  const essentials: T[] = [];
+  const rows: (T | T[])[] = [];
+  const members = new Map<string, T[]>();
+  for (const tab of tabs) {
+    const state = stateOf(tab);
+    if (state.workspaceId !== workspaceId) continue;
+    if (state.pinned) essentials.push(tab);
+    else if (state.groupId) {
+      let group = members.get(state.groupId);
+      if (!group) {
+        group = [];
+        members.set(state.groupId, group);
+        rows.push(group);
+      }
+      group.push(tab);
+    } else rows.push(tab);
+  }
+  return { essentials, rows, members };
+}
 // Grey comes last, so a new group always starts with a real color.
 export const GROUP_COLORS = {
   blue: '#0a84ff',
@@ -101,12 +132,14 @@ export interface BrowserState extends Omit<TabState, 'id'> {
   canReopen: boolean;
   sidebar: SidebarPreferences & { expanded: boolean };
   storageError: string | null;
+  settingsStart: 'general' | 'home' | 'privacy' | 'downloads';
+  downloadVersion: number;
+  downloadHistoryVersion: number;
   overlay:
     | 'menu'
     | 'command'
     | 'history'
     | 'bookmarks'
-    | 'shields'
     | 'settings'
     | 'workspaces'
     | 'downloads'
@@ -151,7 +184,18 @@ export type TabCommand =
       id: string;
     }
   | { type: 'move'; id: string; index: number }
+  | { type: 'float-tab' | 'drop-tab'; id: string; x: number; y: number }
+  | { type: 'cancel-float'; id: string }
+  | { type: 'place'; id: string; position: 'start' | 'end' | 'pin' }
+  | { type: 'place'; id: string; position: 'before' | 'after'; target: string }
   // Group commands take the group's id.
+  | { type: 'move-group'; id: string; position: 'start' | 'end' }
+  | {
+      type: 'move-group';
+      id: string;
+      position: 'before' | 'after';
+      target: string;
+    }
   | { type: 'group-menu' | 'group-toggle'; id: string }
   | { type: 'group-rename'; id: string; name: string }
   // Puts a tab in a group, or takes it out of any with an empty group id.
@@ -174,6 +218,26 @@ export interface UpdateStatus {
   version?: string;
   percent?: number;
 }
+// Full snapshot on startup. Selection, layout and download progress updates
+// can reuse the previous ordered list, including all embedded site icons.
+export type BrowserUpdate = Omit<BrowserState, 'settings' | 'tabs'> &
+  Partial<Pick<BrowserState, 'settings' | 'tabs'>>;
+export function sameTabList(
+  previous: TabState[] | undefined,
+  next: TabState[],
+) {
+  if (!previous || previous.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const a = previous[i],
+      b = next[i];
+    // TabState fields are primitive. Check both directions for optional
+    // fields removed by ungrouping a tab or stopping playback.
+    for (const key in b)
+      if (a[key as keyof TabState] !== b[key as keyof TabState]) return false;
+    if (a.groupId !== b.groupId || a.media !== b.media) return false;
+  }
+  return true;
+}
 export interface DriftAPI {
   update(command: 'status' | 'check' | 'install'): Promise<UpdateStatus>;
   defaultBrowser(
@@ -182,17 +246,18 @@ export interface DriftAPI {
   getState(): Promise<BrowserState>;
   navigate(url: string): Promise<void>;
   lens(image: Uint8Array, text: string): Promise<void>;
-  // A pasted image with "/claude <prompt>": opens claude.ai and sends both.
-  claude(image: Uint8Array, text: string): Promise<void>;
-  // "/claude <question>" about the open page, sent along with its text.
-  claudePage(text: string): Promise<void>;
+  getProfileName(): Promise<string>;
+  setProfileName(name: string): Promise<void>;
+  chatImage(image: Uint8Array, text: string): Promise<void>;
+  // Explicitly include the open page only when the user chooses this action.
+  chatPage(text: string): Promise<void>;
   action(action: BrowserAction): Promise<void>;
   tab(command: TabCommand): Promise<void>;
   sidebar(update: SidebarUpdate): Promise<void>;
   tabCard(anchor: TabCardAnchor | null): Promise<void>;
   // The now-playing controls beside the disc for that tab; null on leave.
   mediaCard(anchor: TabCardAnchor | null): Promise<void>;
-  onState(callback: (state: BrowserState) => void): () => void;
+  onState(callback: (state: BrowserUpdate) => void): () => void;
   closeOverlay(): Promise<void>;
   getLibrary(): Promise<LibraryData>;
   // The bookmark saved for this address, without fetching all of history.
@@ -214,6 +279,7 @@ export interface DriftAPI {
   workspace(command: import('./power').WorkspaceCommand): Promise<void>;
   splitRatio(ratio: number): Promise<void>;
   getDownloads(): Promise<import('./power').DownloadState[]>;
+  downloadHistory(): Promise<import('./power').DownloadState[]>;
   download(command: import('./power').DownloadCommand): Promise<void>;
   find(command: import('./page-tools').FindCommand): Promise<void>;
   onFindFocus(callback: () => void): () => void;

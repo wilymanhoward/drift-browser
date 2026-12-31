@@ -24,6 +24,7 @@ export default function Shields() {
   if (!state) return <p role="status">{error || 'Loading Shields…'}</p>;
   return (
     <div className="settings-form">
+      <h2>Shields</h2>
       {error && <p role="alert">{error}</p>}
       {state.site ? (
         <>
@@ -45,7 +46,8 @@ export default function Shields() {
       ) : (
         <p className="panel-note">
           Ads and trackers are blocked on every site. To change protection or
-          permissions for one site, open it and use the Shields button.
+          permissions for one site, open that site, then choose Settings →
+          Privacy and security.
         </p>
       )}
       <p>

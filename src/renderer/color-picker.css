@@ -1,0 +1,208 @@
+.color-trigger:not([data-compact]) {
+  gap: 9px;
+  width: 180px;
+  max-width: 100%;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  background: var(--input-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-variant-numeric: tabular-nums;
+}
+.color-trigger:not([data-compact]):hover {
+  background: color-mix(in srgb, var(--input-bg), var(--text) 6%);
+}
+.color-trigger:not([data-compact]) svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.space-colors .color-trigger[data-compact] {
+  color: var(--text);
+  background: var(--input-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.color-chip {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+/* Wait for the top layer before measuring the editor and focusing its input. */
+.color-picker:empty {
+  visibility: hidden;
+}
+.color-picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: min(282px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: color-mix(in srgb, var(--surface) 95%, var(--text));
+  border: 1px solid var(--hairline);
+  box-shadow:
+    var(--shadow-lg),
+    0 5px 22px #0002;
+  border-radius: calc(var(--radius) + 3px);
+  color: var(--text);
+  font: 13px/1.35 var(--font-ui);
+}
+.color-editor {
+  padding: 10px 14px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.color-heading,
+.color-actions,
+.color-code,
+.color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.color-heading,
+.color-swatches {
+  justify-content: space-between;
+}
+.color-heading button {
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  color: var(--muted);
+}
+.color-heading strong {
+  margin-right: auto;
+  font-weight: 550;
+}
+.color-heading {
+  gap: 2px;
+}
+.color-plane {
+  position: relative;
+  height: clamp(88px, 20vh, 134px);
+  cursor: crosshair;
+  border-radius: var(--radius);
+  background-image:
+    linear-gradient(transparent, black),
+    linear-gradient(to right, white, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  touch-action: none;
+  user-select: none;
+}
+.color-plane span,
+.color-hue::-webkit-slider-thumb {
+  width: 15px;
+  height: 15px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #0004,
+    0 1px 4px #0005;
+}
+.color-plane span {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.color-picker .color-hue {
+  appearance: none;
+  height: 22px;
+  margin: 0;
+  cursor: pointer;
+}
+.color-hue::-webkit-slider-runnable-track {
+  height: 9px;
+  border-radius: 9px;
+  background: linear-gradient(
+    to right,
+    #f00,
+    #ff0,
+    #0f0,
+    #0ff,
+    #00f,
+    #f0f,
+    #f00
+  );
+}
+.color-hue::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -3px;
+  background: transparent;
+}
+.color-swatches button {
+  flex: none;
+  width: min(22px, calc((100% - 56px) / 8));
+  aspect-ratio: 1;
+  min-height: 0;
+  height: auto;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.color-swatches button:is(:hover, [aria-pressed='true']) {
+  outline: 1px solid var(--text);
+  outline-offset: 2px;
+}
+.color-code {
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  height: 34px;
+  padding: 0 10px;
+}
+.color-code input {
+  font-variant-numeric: tabular-nums;
+}
+.color-code input:focus-visible {
+  outline: none;
+}
+.color-code small {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.color-picker :is(button, .color-plane, .color-hue):focus-visible,
+.color-code:focus-within {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+.color-code:has([aria-invalid='true']) {
+  outline: 1px solid var(--error);
+  outline-offset: 0;
+}
+.color-actions {
+  justify-content: flex-end;
+}
+.color-actions button {
+  width: auto;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 14px;
+  font-weight: 500;
+}
+.color-actions button:last-child {
+  background: var(--text);
+  color: var(--surface);
+}
+.color-actions button:last-child:enabled:hover {
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion] .color-picker:popover-open {
+    animation: drift-reveal var(--motion-quick, 140ms) var(--ease-out);
+  }
+}
+@media (forced-colors: active) {
+  .color-chip,
+  .color-plane,
+  .color-swatches button,
+  .color-hue {
+    forced-color-adjust: none;
+  }
+  .color-actions button {
+    border: 1px solid ButtonText;
+  }
+}

@@ -6,6 +6,83 @@ import {
   shortcutKey,
   themeCSS,
 } from '../src/shared/settings';
+it('requires an explicit preference for software graphics', () => {
+  const legacy: Partial<typeof DEFAULT_SETTINGS> = { ...DEFAULT_SETTINGS };
+  delete legacy.reduceGraphicsMemory;
+  delete legacy.preferDedicatedGPU;
+  expect(parseSettings(legacy).preferDedicatedGPU).toBe(true);
+  expect(
+    parseSettings({ ...legacy, preferDedicatedGPU: false }).preferDedicatedGPU,
+  ).toBe(false);
+  expect(() =>
+    parseSettings({ ...legacy, preferDedicatedGPU: 'yes' }),
+  ).toThrow();
+  expect(parseSettings(legacy).reduceGraphicsMemory).toBe(false);
+  expect(
+    parseSettings({ ...legacy, reduceGraphicsMemory: true })
+      .reduceGraphicsMemory,
+  ).toBe(true);
+  expect(() =>
+    parseSettings({ ...legacy, reduceGraphicsMemory: 'true' }),
+  ).toThrow();
+});
+it('keeps Dark near black across visual modes and preserves pure Black', () => {
+  for (const visualMode of ['performance', 'balance', 'appearance'] as const) {
+    const settings = { ...DEFAULT_SETTINGS, visualMode };
+    for (const nativeGlass of [true, false]) {
+      const dark = themeCSS(settings, true, nativeGlass);
+      expect(dark).toContain('--chrome-bg:#101011');
+      expect(dark).toContain('--surface:#141416');
+      const black = themeCSS(
+        { ...settings, theme: 'black' },
+        true,
+        nativeGlass,
+      );
+      expect(black).toContain('--surface:#000000');
+      expect(black).toContain('--home-search-bg:#191919');
+      expect(dark).not.toContain('--home-search-bg');
+      expect(
+        themeCSS({ ...settings, theme: 'system' }, false, nativeGlass),
+      ).toContain('--surface:#ffffff');
+    }
+  }
+});
+it('uses the same Balance glass tint as a color and preserves photo transparency', () => {
+  for (const [theme, dark, tint] of [
+    ['dark', true, '#101011df'],
+    ['light', false, '#eeeee9bf'],
+    ['black', true, '#000000d9'],
+  ] as const) {
+    const settings = { ...DEFAULT_SETTINGS, theme };
+    const css = themeCSS(settings, dark, true);
+    expect(css).toContain('--backdrop:' + tint);
+    expect(css).toContain('--wallpaper-image:none');
+    const photo = themeCSS(
+      {
+        ...settings,
+        homeBackground: 'photo',
+        wallpaper: 'data:image/png;base64,AA==',
+      },
+      dark,
+      true,
+    );
+    expect(photo).toContain('--backdrop:transparent');
+    expect(photo).toContain(
+      '--wallpaper-image:url("data:image/png;base64,AA==")',
+    );
+  }
+});
+it('keeps legacy wallpapers and hides stored photos in Plain mode', () => {
+  const old: Partial<typeof DEFAULT_SETTINGS> = { ...DEFAULT_SETTINGS };
+  delete old.homeBackground;
+  expect(parseSettings(old).homeBackground).toBe('horizon');
+  old.wallpaper = 'data:image/png;base64,AAAA';
+  expect(parseSettings(old).homeBackground).toBe('photo');
+  const plain = parseSettings({ ...old, homeBackground: 'plain' });
+  expect(plain.wallpaper).toBe(old.wallpaper);
+  expect(themeCSS(plain, true)).not.toContain(old.wallpaper);
+  expect(() => parseSettings({ ...old, homeBackground: 'unknown' })).toThrow();
+});
 it('validates preferences, search templates, and unique normalized shortcuts', () => {
   expect(parseSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
   const legacy = { ...DEFAULT_SETTINGS } as Partial<typeof DEFAULT_SETTINGS>;
@@ -40,12 +117,18 @@ it('validates preferences, search templates, and unique normalized shortcuts', (
   expect(
     searchTemplate({ ...DEFAULT_SETTINGS, searchEngine: 'brave' }),
   ).toContain('search.brave.com');
-  for (const accent of ['#466a55', '#007aff'])
-    expect(parseSettings({ ...DEFAULT_SETTINGS, accent }).accent).toBe(
-      '#5856d6',
-    );
+  for (const accent of ['#466a55', '#007aff']) {
+    expect(parseSettings({ ...DEFAULT_SETTINGS, accent }).accent).toBe(accent);
+    expect(
+      parseSettings({ ...DEFAULT_SETTINGS, highlight: undefined, accent })
+        .accent,
+    ).toBe('#5856d6');
+  }
+  expect(themeCSS({ ...DEFAULT_SETTINGS, accent: '#808080' }, true)).toContain(
+    '--accent-text:#000000',
+  );
   expect(themeCSS(DEFAULT_SETTINGS, false)).toContain('--accent-text:#ffffff');
-  expect(themeCSS(DEFAULT_SETTINGS, true)).toContain('--text:#f5f5f7');
+  expect(themeCSS(DEFAULT_SETTINGS, true)).toContain('--text:#ededeb');
   const black = themeCSS(
     { ...DEFAULT_SETTINGS, theme: 'black', glassEffect: false },
     false,
@@ -61,7 +144,7 @@ it('validates preferences, search templates, and unique normalized shortcuts', (
     true,
   );
   expect(blackGlass).toContain('--chrome-bg:#000000d9');
-  expect(blackGlass).toContain('--glass-blur:24px');
+  expect(blackGlass).toContain('--glass-blur:10px');
   expect(black).toContain('color-scheme:dark');
   expect(parseSettings({ ...DEFAULT_SETTINGS, theme: 'black' }).theme).toBe(
     'black',
@@ -118,4 +201,50 @@ it('offers highlight palettes, with Ember for settings saved before them', () =>
   expect(
     themeCSS({ ...DEFAULT_SETTINGS, highlight: 'glacier' }, false),
   ).toContain('--highlight:#0284c7');
+});
+
+it('migrates visual settings and disables actual filter processing in Performance', () => {
+  const old: Partial<typeof DEFAULT_SETTINGS> = {
+    ...DEFAULT_SETTINGS,
+    glassEffect: false,
+  };
+  delete old.visualMode;
+  delete old.performanceTabLimit;
+  expect(parseSettings(old)).toMatchObject({
+    visualMode: 'balance',
+    glassEffect: false,
+    performanceTabLimit: 4,
+  });
+  for (const visualMode of ['performance', 'balance', 'appearance'] as const) {
+    const settings = parseSettings({ ...DEFAULT_SETTINGS, visualMode });
+    expect(themeCSS(settings, true, true).includes('radial-gradient')).toBe(
+      visualMode === 'appearance',
+    );
+    expect(themeCSS(settings, true, true)).toContain(
+      visualMode === 'performance'
+        ? '--frost:none'
+        : visualMode === 'balance'
+          ? '--glass-blur:10px'
+          : '--glass-blur:24px',
+    );
+  }
+  for (const invalid of [
+    { visualMode: 'bad' },
+    { visualMode: null },
+    { performanceTabLimit: -1 },
+    { performanceTabLimit: 2.1 },
+    { performanceTabLimit: 51 },
+  ])
+    expect(() => parseSettings({ ...DEFAULT_SETTINGS, ...invalid })).toThrow();
+});
+
+it('loads previous settings at 100% and accepts only supported default zoom levels', () => {
+  expect(
+    parseSettings({ ...DEFAULT_SETTINGS, defaultZoom: undefined }).defaultZoom,
+  ).toBe(100);
+  expect(
+    parseSettings({ ...DEFAULT_SETTINGS, defaultZoom: 125 }).defaultZoom,
+  ).toBe(125);
+  for (const defaultZoom of [0, 98, 301, '150', null])
+    expect(() => parseSettings({ ...DEFAULT_SETTINGS, defaultZoom })).toThrow();
 });

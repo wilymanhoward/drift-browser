@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron } from '@playwright/test';
-import { ElectronBlocker } from '@ghostery/adblocker-electron';
+import { FiltersEngine } from '@ghostery/adblocker';
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -32,10 +32,11 @@ test('Shields inject scriptlets before page scripts and hide ads', async () => {
   await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve));
   const url = `http://localhost:${(server.address() as AddressInfo).port}/`;
   const profile = test.info().outputPath('profile');
-  const engine = ElectronBlocker.parse(
+  const engine = FiltersEngine.parse(
     [
+      'localhost##+js(set-constant, driftMarker, true)',
+      'localhost##+js(set-constant, driftSecond, true)',
       'localhost##+js(drift-marker)',
-      'localhost##+js(drift-second)',
       'localhost##.ad-banner',
       '##.sponsor-box',
     ].join('\n'),
@@ -83,7 +84,9 @@ test('Shields inject scriptlets before page scripts and hide ads', async () => {
   try {
     const chrome = await chromeWindow(app);
     await chrome.evaluate((target) => window.drift.navigate(target), url);
-    await expect.poll(() => page(app, 'window.seen')).toBe('early');
+    // Only bundled resources may run. The cached custom marker would set
+    // this to the string "early", which must never reach the page.
+    await expect.poll(() => page(app, 'window.seen')).toBe(true);
     expect(await page(app, 'window.driftSecond')).toBe(true);
     const hidden = `[...document.querySelectorAll('.ad-banner, .sponsor-box')].map((el) => getComputedStyle(el).display)`;
     await expect.poll(() => page(app, hidden)).toEqual(['none', 'none']);
@@ -105,7 +108,7 @@ test('an incomplete cached blocker is replaced by bundled player-safe scriptlets
   await mkdir(path.join(profile, 'filters'), { recursive: true });
   await writeFile(
     path.join(profile, 'filters/engine.bin'),
-    ElectronBlocker.parse('||www.youtube.com^').serialize(),
+    FiltersEngine.parse('||www.youtube.com^').serialize(),
   );
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -114,6 +117,18 @@ test('an incomplete cached blocker is replaced by bundled player-safe scriptlets
   );
   delete env.ELECTRON_RUN_AS_NODE;
   const executablePath = process.env.DRIFT_TEST_EXECUTABLE;
+  let online = false;
+  const sources = JSON.parse(
+    await readFile('assets/filters/full-sources.json', 'utf8'),
+  ) as { url: string; body: string }[];
+  const server = createServer((req, res) => {
+    const source = sources.find(
+      (s) => s.url === decodeURIComponent(req.url!.slice(1)),
+    );
+    if (!online || !source) return res.writeHead(503).end();
+    res.end(source.body);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const app = await electron.launch({
     ...(executablePath && { executablePath }),
     args: [...(executablePath ? [] : ['.']), `--user-data-dir=${profile}`],
@@ -142,11 +157,29 @@ test('an incomplete cached blocker is replaced by bundled player-safe scriptlets
       'https://media.example/video',
     );
     expect(player.playabilityStatus.status).toBe('OK');
-    await app.evaluate(() => {
-      globalThis.fetch = async () => {
-        throw new Error('Offline fixture');
-      };
-    });
+    // The utility process now owns fetch. Point its list requests at the
+    // local mirror so both error and success paths exercise the real parser.
+    await app.evaluate(
+      ({ utilityProcess }, port) => {
+        const fork = utilityProcess.fork.bind(utilityProcess);
+        utilityProcess.fork = (entry, args, options) => {
+          const worker = fork(entry, args, options);
+          if (entry.endsWith('filter-worker.cjs')) {
+            const send = worker.postMessage.bind(worker);
+            worker.postMessage = (job: { urls: string[]; output: string }) =>
+              send({
+                ...job,
+                urls: job.urls.map(
+                  (url) =>
+                    'http://127.0.0.1:' + port + '/' + encodeURIComponent(url),
+                ),
+              });
+          }
+          return worker;
+        };
+      },
+      (server.address() as AddressInfo).port,
+    );
     await chrome.evaluate(() => window.drift.action('show-shields'));
     await chrome
       .getByRole('button', {
@@ -158,18 +191,9 @@ test('an incomplete cached blocker is replaced by bundled player-safe scriptlets
       'rules remain active',
     );
     expect(await page(app, 'window.playerFixture')).toBeTruthy();
-    const sources = JSON.parse(
-      await readFile('assets/filters/full-sources.json', 'utf8'),
-    ) as { url: string; body: string }[];
+    online = true;
     const before = (await chrome.evaluate(() => window.drift.getShields()))
       .updatedAt;
-    await app.evaluate((_electron, sources) => {
-      globalThis.fetch = async (input) => {
-        const source = sources.find((source) => source.url === String(input));
-        if (!source) throw new Error('Unexpected filter URL');
-        return new Response(source.body);
-      };
-    }, sources);
     await chrome
       .getByRole('button', {
         name: 'Update filters and reload page',
@@ -190,6 +214,8 @@ test('an incomplete cached blocker is replaced by bundled player-safe scriptlets
     ).toBeEnabled();
     await expect(chrome.getByRole('alert')).toHaveCount(0);
   } finally {
+    server.closeAllConnections();
+    server.close();
     await app.close();
   }
 });

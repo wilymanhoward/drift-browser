@@ -29,6 +29,10 @@ export const DEFAULT_SHORTCUTS: Record<string, string> = {
 export interface Settings {
   theme: 'light' | 'dark' | 'black' | 'system';
   glassEffect: boolean;
+  visualMode: 'performance' | 'balance' | 'appearance';
+  performanceTabLimit: number;
+  reduceGraphicsMemory: boolean;
+  preferDedicatedGPU: boolean;
   accent: string;
   sidebarPosition: 'left' | 'right';
   collapsedWidth: number;
@@ -37,8 +41,11 @@ export interface Settings {
   radius: number;
   contentInset: boolean;
   contentShadow: boolean;
+  homeBackground: 'horizon' | 'plain' | 'photo';
   wallpaper: string;
   customCSS: string;
+  defaultZoom: number;
+  downloadRetention: number | 'month';
   startup: 'restore' | 'new-tab';
   searchEngine: 'google' | 'duckduckgo' | 'brave' | 'startpage' | 'custom';
   customSearch: string;
@@ -84,21 +91,28 @@ export const HIGHLIGHTS = {
   },
 } as const;
 export type Highlight = keyof typeof HIGHLIGHTS;
-// A fresh install starts with Drift's house look: dark, a neutral grey
+// A fresh install starts with Drift's house look: dark, a fired clay
 // accent and tighter corners.
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   glassEffect: true,
-  accent: '#6b6b6b',
+  visualMode: 'balance',
+  performanceTabLimit: 4,
+  reduceGraphicsMemory: false,
+  preferDedicatedGPU: true,
+  accent: '#b65229',
   sidebarPosition: 'left',
-  collapsedWidth: 44,
+  collapsedWidth: 40,
   expandedWidth: 208,
   density: 'comfortable',
   radius: 7,
-  contentInset: true,
+  contentInset: false,
   contentShadow: true,
+  homeBackground: 'horizon',
   wallpaper: '',
   customCSS: '',
+  defaultZoom: 100,
+  downloadRetention: 7,
   startup: 'restore',
   searchEngine: 'google',
   customSearch: 'https://www.google.com/search?q={query}',
@@ -112,8 +126,20 @@ export const DEFAULT_SETTINGS: Settings = {
   highlight: 'ember',
   shortcuts: DEFAULT_SHORTCUTS,
 };
-// Accents from before indigo became the default moved to indigo. They stay
-// there: the grey default is for fresh installs, not a change to old ones.
+export const PAGE_ZOOM_LEVELS = [
+  50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300,
+];
+export const APPEARANCE_DEFAULTS = {
+  theme: DEFAULT_SETTINGS.theme,
+  accent: DEFAULT_SETTINGS.accent,
+  highlight: DEFAULT_SETTINGS.highlight,
+  density: DEFAULT_SETTINGS.density,
+  glassEffect: DEFAULT_SETTINGS.glassEffect,
+  radius: DEFAULT_SETTINGS.radius,
+  contentInset: DEFAULT_SETTINGS.contentInset,
+  contentShadow: DEFAULT_SETTINGS.contentShadow,
+};
+// Apply the historical indigo migration only to profiles predating palettes.
 const LEGACY_ACCENTS = ['#466a55', '#007aff'];
 const LEGACY_TARGET = '#5856d6';
 export function parseSettings(value: unknown): Settings {
@@ -121,9 +147,41 @@ export function parseSettings(value: unknown): Settings {
     throw new Error('Invalid settings');
   const v = {
     ...(value as Settings),
-    accent: LEGACY_ACCENTS.includes((value as Settings).accent)
-      ? LEGACY_TARGET
-      : (value as Settings).accent,
+    downloadRetention:
+      (value as Settings).downloadRetention === undefined
+        ? DEFAULT_SETTINGS.downloadRetention
+        : (value as Settings).downloadRetention,
+    homeBackground:
+      (value as Settings).homeBackground === undefined
+        ? (value as Settings).wallpaper
+          ? 'photo'
+          : 'horizon'
+        : (value as Settings).homeBackground,
+    visualMode:
+      (value as Settings).visualMode === undefined
+        ? DEFAULT_SETTINGS.visualMode
+        : (value as Settings).visualMode,
+    performanceTabLimit:
+      (value as Settings).performanceTabLimit === undefined
+        ? DEFAULT_SETTINGS.performanceTabLimit
+        : (value as Settings).performanceTabLimit,
+    reduceGraphicsMemory:
+      (value as Settings).reduceGraphicsMemory === undefined
+        ? DEFAULT_SETTINGS.reduceGraphicsMemory
+        : (value as Settings).reduceGraphicsMemory,
+    preferDedicatedGPU:
+      (value as Settings).preferDedicatedGPU === undefined
+        ? DEFAULT_SETTINGS.preferDedicatedGPU
+        : (value as Settings).preferDedicatedGPU,
+    defaultZoom:
+      (value as Settings).defaultZoom === undefined
+        ? DEFAULT_SETTINGS.defaultZoom
+        : (value as Settings).defaultZoom,
+    accent:
+      (value as Settings).highlight === undefined &&
+      LEGACY_ACCENTS.includes((value as Settings).accent)
+        ? LEGACY_TARGET
+        : (value as Settings).accent,
     glassEffect:
       (value as Settings).glassEffect === undefined
         ? DEFAULT_SETTINGS.glassEffect
@@ -158,6 +216,17 @@ export function parseSettings(value: unknown): Settings {
     Object.keys(v).some((key) => !Object.hasOwn(DEFAULT_SETTINGS, key)) ||
     !['light', 'dark', 'black', 'system'].includes(v.theme) ||
     typeof v.glassEffect !== 'boolean' ||
+    !['performance', 'balance', 'appearance'].includes(v.visualMode) ||
+    !PAGE_ZOOM_LEVELS.includes(v.defaultZoom) ||
+    (v.downloadRetention !== 'month' &&
+      (!Number.isInteger(v.downloadRetention) ||
+        v.downloadRetention < 0 ||
+        v.downloadRetention > 3650)) ||
+    !Number.isInteger(v.performanceTabLimit) ||
+    typeof v.reduceGraphicsMemory !== 'boolean' ||
+    typeof v.preferDedicatedGPU !== 'boolean' ||
+    v.performanceTabLimit < 0 ||
+    v.performanceTabLimit > 50 ||
     !/^#[\da-f]{6}$/i.test(v.accent) ||
     !['left', 'right'].includes(v.sidebarPosition) ||
     !Number.isInteger(v.collapsedWidth) ||
@@ -172,6 +241,7 @@ export function parseSettings(value: unknown): Settings {
     v.radius > 20 ||
     typeof v.contentInset !== 'boolean' ||
     typeof v.contentShadow !== 'boolean' ||
+    !['horizon', 'plain', 'photo'].includes(v.homeBackground) ||
     typeof v.wallpaper !== 'string' ||
     v.wallpaper.length > 4500000 ||
     (v.wallpaper !== '' &&
@@ -234,6 +304,8 @@ export function parseSettings(value: unknown): Settings {
     )
   )
     throw new Error('Unknown shortcut');
+  if (!v.wallpaper && v.homeBackground === 'photo')
+    v.homeBackground = 'horizon';
   return { ...structuredClone(v), shortcuts };
 }
 // The key a binding names. Shift and AltGr change input.key ("Shift+1" types
@@ -261,6 +333,11 @@ export function searchTemplate(settings: Settings): string {
     custom: settings.customSearch,
   }[settings.searchEngine];
 }
+// The same curve is used by CSS and Electron's integer DIP view bounds.
+export function cornerRadius(radius: number) {
+  return Math.round(radius * 1.5);
+}
+
 // nativeGlass: the window itself is translucent (Windows acrylic / macOS vibrancy),
 // so the chrome only tints it instead of painting a fallback backdrop.
 export function themeCSS(
@@ -277,67 +354,88 @@ export function themeCSS(
     });
   const luminance =
     channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-  // Leans to white text like macOS, so saturated accents get white labels.
-  const foreground = luminance > 0.26 ? '#000000' : '#ffffff';
+  // Pick the higher contrast of the two possible foreground colors.
+  const foreground =
+    (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05)
+      ? '#000000'
+      : '#ffffff';
   // Black: #000 chrome, always dark. With glass on it keeps frosted controls
   // and native acrylic, but under a near-opaque black layer and without the
   // accent wash, so it reads as black with only a hint of depth.
   const black = settings.theme === 'black';
   if (black) dark = true;
-  const glass = settings.glassEffect;
+  const glass = settings.glassEffect && settings.visualMode !== 'performance';
+  const rich = glass && settings.visualMode === 'appearance';
   const pick = (light: string, darkValue: string) => (dark ? darkValue : light);
   const ramp = HIGHLIGHTS[settings.highlight][dark ? 'dark' : 'light'];
   // With glass off every translucent token falls back to an opaque one.
   const tone = (light: string, darkValue: string, solid: string) =>
     glass ? pick(light, darkValue) : solid;
-  const base = pick('#eef0f5', '#15161b');
-  // Zen-style backdrop: the accent washes in from the top corner and a warm
-  // tint from the bottom. Over native acrylic the base stays translucent.
-  const layer = nativeGlass ? `${base}a6` : base;
-  const wallpaper = settings.wallpaper
+  const base = pick('#eeeee9', '#101011');
+  // Balance uses a single tint over native glass. Only Appearance paints the washes.
+  const opacity = dark ? (rich ? 'b3' : 'df') : rich ? '88' : 'bf';
+  const layer = nativeGlass ? `${base}${opacity}` : base;
+  const photo = settings.homeBackground === 'photo' && !!settings.wallpaper;
+  // Balance's native glass needs a uniform translucent fill. Paint it as
+  // a background color rather than rasterizing an equal-stop gradient.
+  const tint = glass && nativeGlass && !rich && !photo;
+  const wallpaper = photo
     ? `url("${settings.wallpaper}")`
-    : glass
-      ? `radial-gradient(110% 80% at 0% 0%,color-mix(in srgb,${settings.accent} ${dark ? 28 : 24}%,transparent),transparent 65%),radial-gradient(90% 70% at 100% 100%,color-mix(in srgb,${pick('#ffb38a 30%', '#ff8a65 12%')},transparent),transparent 60%),linear-gradient(${layer},${layer})`
+    : rich
+      ? `radial-gradient(110% 80% at 0% 0%,color-mix(in srgb,${settings.accent} ${dark ? 14 : 12}%,transparent),transparent 65%),radial-gradient(90% 70% at 100% 100%,color-mix(in srgb,${pick('#ffb38a 30%', '#ff8a65 12%')},transparent),transparent 60%),linear-gradient(${layer},${layer})`
       : 'none';
   const tokens: Record<string, string> = {
     'color-scheme': dark ? 'dark' : 'light',
     '--chrome-bg': base,
-    '--backdrop': glass && nativeGlass ? 'transparent' : base,
+    '--backdrop': tint ? layer : glass && nativeGlass ? 'transparent' : base,
     '--wallpaper-image': wallpaper,
-    '--glass': tone('#ffffff8c', '#ffffff14', pick('#e3e5ea', '#26272c')),
+    '--ambient':
+      rich && !black
+        ? `radial-gradient(ellipse 68% 82% at 12% 12%,color-mix(in srgb,${ramp[0]} ${dark ? 17 : 24}%,transparent),transparent 82%),radial-gradient(ellipse 65% 90% at 92% 78%,color-mix(in srgb,${ramp[2]} ${dark ? 16 : 19}%,transparent),transparent 78%),radial-gradient(ellipse 50% 90% at 25% 100%,color-mix(in srgb,${settings.accent} 25%,transparent),transparent)`
+        : 'none',
+    '--glass': tone('#ffffff8c', '#ffffff14', pick('#e4e4df', '#222225')),
     '--glass-strong': tone(
       '#ffffffd9',
       '#ffffff24',
-      pick('#ffffff', '#33343a'),
+      pick('#ffffff', '#303033'),
     ),
-    '--glass-edge': tone('#ffffffb3', '#ffffff1f', pick('#d6d8de', '#3a3b41')),
-    '--glass-blur': glass ? '24px' : '0px',
+    '--glass-edge': tone('#ffffffb3', '#ffffff1f', pick('#d7d8d2', '#353538')),
+    '--glass-blur': rich ? '24px' : glass ? '10px' : '0px',
+    '--frost': glass
+      ? `blur(var(--glass-blur)) saturate(${rich ? 175 : 125}%)`
+      : 'none',
+    '--sheen': glass
+      ? `linear-gradient(154deg,${pick(rich ? '#ffffffb0' : '#ffffff65', rich ? '#ffffff24' : '#ffffff10')},transparent 52%,${rich ? '#ffffff0d' : 'transparent'})`
+      : 'none',
+    '--rim': glass
+      ? `inset 0 1px 0 ${pick('#ffffffcc', rich ? '#ffffff45' : '#ffffff22')},inset 0 -1px 0 #00000012`
+      : 'inset 0 0 0 1px var(--hairline)',
     '--hairline': pick('#0000001a', '#ffffff17'),
-    '--surface': pick('#ffffff', '#1e1f23'),
-    '--panel': tone('#f9f9fbe0', '#26272be6', pick('#f9f9fb', '#26272b')),
+    '--surface': pick('#ffffff', '#141416'),
+    '--panel': tone('#fafaf7e0', '#1a1a1ce6', pick('#fafaf7', '#1a1a1c')),
     '--input-bg': pick('#0000000d', '#ffffff12'),
     '--hover': pick('#0000000d', '#ffffff12'),
-    '--selection': tone('#ffffffd9', '#ffffff24', pick('#ffffff', '#33343a')),
-    '--text': pick('#1d1d1f', '#f5f5f7'),
-    '--muted': pick('#69696e', '#a1a1a6'),
-    '--border': pick('#d2d2d7', '#3a3a3f'),
+    '--selection': tone('#ffffffd9', '#ffffff24', pick('#ffffff', '#303033')),
+    '--text': pick('#2d302f', '#ededeb'),
+    '--muted': pick('#61635f', '#afb0ad'),
+    '--border': pick('#d0d1cb', '#38383b'),
     '--error': pick('#d70015', '#ff6961'),
     '--shadow-sm': pick(
-      '0 1px 2px #0000000f,0 2px 8px #1e14500f',
+      '0 1px 2px #0000000f,0 2px 8px #241f170f',
       '0 1px 2px #0000004d,0 2px 8px #00000033',
     ),
     '--shadow-lg': pick(
-      '0 1px 2px #0000000d,0 12px 40px #1e14501f',
+      '0 1px 2px #0000000d,0 12px 40px #241f171f',
       '0 1px 2px #00000066,0 16px 48px #00000080',
     ),
     '--accent': settings.accent,
     '--accent-text': foreground,
     '--icon-accent': settings.accent,
     // The chosen highlight palette: progress and switched-on controls take its
-    // middle color, the new tab greeting's italic word its whole gradient.
+    // middle color, as does the sun on the new tab page.
     '--highlight': ramp[1],
     '--greeting': `linear-gradient(100deg,${ramp[0]},${ramp[1]} 55%,${ramp[2]})`,
-    '--radius': `${settings.radius}px`,
+    '--radius': `${cornerRadius(settings.radius)}px`,
     '--control-size': settings.density === 'compact' ? '28px' : '32px',
     '--tab-height': settings.density === 'compact' ? '30px' : '34px',
   };
@@ -345,10 +443,14 @@ export function themeCSS(
     const veil = glass && nativeGlass ? '#000000d9' : '#000000';
     Object.assign(tokens, {
       '--chrome-bg': veil,
-      '--backdrop': glass && nativeGlass ? 'transparent' : '#000000',
-      '--wallpaper-image': settings.wallpaper
-        ? `url("${settings.wallpaper}")`
+      '--backdrop': tint
+        ? veil
         : glass && nativeGlass
+          ? 'transparent'
+          : '#000000',
+      '--wallpaper-image': photo
+        ? wallpaper
+        : rich && nativeGlass
           ? `linear-gradient(${veil},${veil})`
           : 'none',
       // The address bar and button capsules sit on --glass: a soft grey so
@@ -358,6 +460,7 @@ export function themeCSS(
       '--glass-edge': glass ? '#ffffff26' : '#ffffff24',
       '--hairline': '#ffffff1a',
       '--surface': '#000000',
+      '--home-search-bg': '#191919',
       '--panel': glass ? '#000000c7' : '#000000',
       '--input-bg': '#ffffff14',
       '--hover': '#ffffff14',

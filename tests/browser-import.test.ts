@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   chromiumBookmarks,
@@ -9,8 +10,43 @@ import {
   detectBrowserSources,
   publicImportSource,
   readBrowserImport,
+  streamBookmarks,
 } from '../src/main/browser-import';
 import { parseBrowserImport } from '../src/shared/browser-import';
+
+const helper = path.resolve('dist/main/drift-bookmarks.exe');
+it.runIf(process.platform === 'win32' && existsSync(helper))(
+  'compares the Rust import to the JS reader and rejects incomplete output',
+  async () => {
+    await mkdir('test-results', { recursive: true });
+    const file = path.join(
+      await mkdtemp('test-results/rust-bookmarks-'),
+      'Bookmarks',
+    );
+    const entry = {
+      type: 'url',
+      name: 'Gärden 🌱',
+      url: 'https://example.org',
+      date_added: '13300000000000000',
+    };
+    const input = {
+      roots: {
+        bar: {
+          children: [entry, { ...entry, url: 'javascript:alert(1)' }, entry],
+          name: 'Reading',
+        },
+      },
+    };
+    await writeFile(file, JSON.stringify(input));
+    expect(await streamBookmarks(file, helper)).toEqual({
+      bookmarks: chromiumBookmarks(input).slice(0, 1),
+      skipped: 1,
+    });
+    await writeFile(file, JSON.stringify(input) + '{');
+    await expect(streamBookmarks(file, helper)).rejects.toThrow();
+    await expect(streamBookmarks(file, helper + '.missing')).rejects.toThrow();
+  },
+);
 
 it('imports only compatible preferences and never executes prefs.js', () => {
   expect(

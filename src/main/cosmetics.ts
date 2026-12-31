@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import type { IpcMainEvent, IpcMainInvokeEvent, Session } from 'electron';
-import type { ElectronBlocker } from '@ghostery/adblocker-electron';
+import type { FiltersEngine } from '@ghostery/adblocker';
 import { parse } from 'tldts';
 import path from 'node:path';
 import { isWebURL } from '../shared/navigation';
@@ -15,7 +15,7 @@ export interface PageFeatures {
   hrefs: string[];
 }
 interface Shields {
-  engine: () => ElectronBlocker;
+  engine: () => FiltersEngine;
   allowed: (url: string) => boolean;
 }
 const shields = new Map<Session, Shields>();
@@ -123,7 +123,10 @@ export function enableCosmetics(
   if (!shields.has(session))
     session.registerPreloadScript({
       type: 'frame',
+      // Mirror the protocol guard in shields.ts before loading its bundle.
+      matches: ['https://*/*', 'http://*/*'],
       filePath: path.join(__dirname, '../preload/shields.cjs'),
     });
   shields.set(session, { engine, allowed });
+  return () => shields.delete(session);
 }

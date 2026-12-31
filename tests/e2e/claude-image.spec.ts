@@ -117,7 +117,7 @@ test('/claude with a pasted image opens claude.ai, attaches it and sends', async
       const form = document.createElement('form');
       form.method = 'post';
       form.enctype = 'multipart/form-data';
-      form.action = 'drift://newtab/claude';
+      form.action = 'drift://newtab/chat';
       for (const [name, value] of [
         ['q', '/claude forged'],
         ['token', 'wrong'],

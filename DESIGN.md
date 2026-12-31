@@ -1,5 +1,15 @@
 # Drift shell
 
+## Horizon
+
+Drift's wave-cut sun identifies the workspace switcher, the new tab and the greeting. It follows the chosen highlight colour. A custom wallpaper replaces the scene. The shoreline uses static vector paths and disappears on short windows.
+
+The [Zen compact layout](https://docs.zen-browser.app/user-manual/compact-mode) informed the collapsible controls. Drift starts with a 40px rail and an auto-hiding top bar. The sidebar layout remains available. Use a neutral fill and a fine highlight edge for selection. Keep navigation icons directly on the window surface so the address field stands out.
+
+Following [Apple's material guidance](https://developer.apple.com/design/human-interface-guidelines/materials), reserve translucency for interactive surfaces. Performance disables blur. Settings uses neutral groups, restrained selection and one highlight for switch state. Newsreader at weight 420 gives the greeting its book-like rhythm. Use system type for the controls. The default frame is warm grey in light mode and graphite in dark mode. Ember is the default highlight. Keep the address and find fields free from continuous blur. Reserve the decorative washes for Appearance mode.
+
+## Earlier design notes
+
 Phases 1 through 7 follow the user's calm, nearly invisible browser brief.
 Reading this as a personal desktop browser with a soft neutral interface.
 ENERGY 1 / RHYTHM 1 / MOTION 1.
@@ -27,7 +37,7 @@ The user's Brave menu reference adds one anchored ☰ browser menu using Drift's
 - Find reserves one narrow row above native content so highlights remain visible and the page stays interactive. Search/printer/magnifier icons map to find, print and zoom actions.
 - A 160ms dialog entry marks a temporary surface after an explicit action; reduced motion disables it. Sidebar width changes remain synchronized with native bounds.
 - The active tab is the rail's keyboard tab stop; arrows move between tabs. Inputs, selects, textareas and draggable separators retain visible focus.
-- The user's minimal-sidebar revision keeps only Settings and Shields in the footer. Secondary tools and zoom live inside a collapsed Browser tools section in Settings; workspace icons appear only with multiple workspaces. Loading status remains available to assistive technology without a visible Ready label. Settings opens over the current page so tool actions retain their browsing target.
+- The default sidebar footer contains Settings. Shields lives under Privacy and security. Secondary tools and zoom live inside a collapsed Browser tools section in Settings; workspace icons appear only with multiple workspaces. Loading status remains available to assistive technology without a visible Ready label. Settings opens over the current page so tool actions retain their browsing target.
 - The user's Zen references move Settings into a full content-area page with a category rail, search, and grouped preferences. Settings remains opaque for legibility and leaves browser tabs reachable.
 - The user's supplied 21st glass-calendar reference guides only the home surface: a 24px rounded panel, 20px backdrop blur, subtle light edge, and one elevation shadow around the local clock, search, and favorites. The dark tint is stronger than the sample to preserve text contrast over uploaded wallpapers. No calendar functionality is added.
 - One static forest/stone background gives the frost something to sample without a downloaded image. Only the bounded home panel blurs; sidebar and Settings use tinted/solid surfaces. No native acrylic, layered full-page filters, animation loop, or new package is needed. Glass off and reduced transparency use an opaque panel.

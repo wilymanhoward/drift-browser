@@ -99,11 +99,15 @@ test('tabs retain state, reorder, close/reopen, and survive restart and crash', 
         toolbarLayout: 'sidebar',
       });
     });
-    await expect(chrome.getByRole('complementary')).toHaveCSS('width', '44px');
+    // Both layouts start at 40px. Wait for the new layout before exercising
+    // mouseenter, and start outside the rail even on repeated launches.
+    await expect(chrome.locator('.topbar')).toHaveCount(0);
+    await chrome.mouse.move(600, 400);
+    await expect(chrome.getByRole('complementary')).toHaveCSS('width', '40px');
     await chrome.getByRole('complementary').hover();
     await expect(chrome.getByRole('complementary')).toHaveCSS('width', '208px');
     await chrome.mouse.move(600, 400);
-    await expect(chrome.getByRole('complementary')).toHaveCSS('width', '44px');
+    await expect(chrome.getByRole('complementary')).toHaveCSS('width', '40px');
     await pinSidebar(chrome);
     await browse(chrome, `${origin}/one`, 'First tab');
     const first = (await state(chrome)).activeTabId;

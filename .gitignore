@@ -15,3 +15,63 @@ release/
 *.sqlite-*
 *.db
 *.db-*
+
+# Local tools, login state, developer settings and crash reports
+/.claude/
+/.codex/
+/.vscode/
+/.idea/
+.npmrc
+.netrc
+*.local
+*.dmp
+*.crash
+*.har
+*.trace
+*.heapsnapshot
+*.cpuprofile
+*.session
+*.kdbx
+*.jks
+*.keystore
+*.p8
+*.ppk
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets*.json
+auth.json
+cookies*.txt
+cookies*.json
+passwords*.csv
+
+# Browser data, including profiles created beside a portable build
+/profile/
+/profiles/
+/user-data/
+/userData/
+/User Data/
+/Default/
+/Profile */
+Local State
+Login Data*
+Web Data*
+Cookies
+Cookies-journal
+DevToolsActivePort
+*.sqlite3*
+*.ldb
+*.sst
+/coverage/
+/native/target/
+*.exe
+*.blockmap
+*.node
+*.dll
+
+# Raw local measurements can include absolute paths and geolocated URLs.
+# Publish only a reviewed, portable summary under docs/benchmarks/.
+/docs/*.json
+/docs/drift-design-study.html
+/docs/drift-rebrand-*.md
+/docs/fonts/

@@ -21,7 +21,13 @@ test('settings apply live, export/import, and survive restart', async () => {
         .getByRole('button', { name, exact: true })
         .click();
     const initial = await chrome.evaluate(() => window.drift.getState());
-    await expect(chrome.locator('aside footer button')).toHaveCount(3);
+    await expect(chrome.locator('aside footer button')).toHaveCount(1);
+    await expect(
+      chrome.locator('aside footer').getByLabel('Shields'),
+    ).toHaveCount(0);
+    await expect(
+      chrome.locator('aside footer').getByLabel('Settings'),
+    ).toBeVisible();
     await expect(chrome.locator('.workspace-switcher')).toHaveCount(0);
     await chrome.evaluate(() => window.drift.action('show-settings'));
     await expect(
@@ -61,6 +67,18 @@ test('settings apply live, export/import, and survive restart', async () => {
     ).toBeVisible();
     await chrome.screenshot({ path: 'test-results/minimal-settings.png' });
     await category('Look and feel');
+    for (const selector of [
+      '.tab-row.active',
+      '.settings-card',
+      '.settings-category',
+      '.visual-modes span',
+      '.topbar .address',
+    ]) {
+      await expect(chrome.locator(selector).first()).toHaveCSS(
+        'border-radius',
+        '11px',
+      );
+    }
     await chrome.getByLabel('Theme', { exact: true }).selectOption('dark');
     await expect
       .poll(() =>
@@ -70,7 +88,7 @@ test('settings apply live, export/import, and survive restart', async () => {
             .trim(),
         ),
       )
-      .toBe('#f5f5f7');
+      .toBe('#ededeb');
     for (const [label, value, key] of [
       ['Collapsed width', '56', 'collapsedWidth'],
       ['Expanded width', '248', 'expandedWidth'],
@@ -86,6 +104,10 @@ test('settings apply live, export/import, and survive restart', async () => {
         )
         .toBe(Number(value));
     }
+    await expect(chrome.locator('.settings-card').first()).toHaveCSS(
+      'border-radius',
+      '18px',
+    );
     await chrome.getByLabel('Glass effect', { exact: true }).click();
     await expect
       .poll(() =>
@@ -95,8 +117,20 @@ test('settings apply live, export/import, and survive restart', async () => {
       )
       .toBe(false);
     await chrome.getByLabel('Glass effect', { exact: true }).click();
-    await chrome.getByLabel('Accent', { exact: true }).fill('#777777');
+    const accent = chrome.getByRole('button', { name: 'Accent', exact: true });
+    await accent.click();
+    const picker = chrome.getByRole('dialog', { name: 'Accent picker' });
+    await picker.getByLabel('Hex color').fill('#777777');
+    await picker.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(accent).toContainText('#777777');
+    await accent.click();
+    await picker.getByLabel('Hex color').fill('#112233');
+    await picker.getByRole('button', { name: 'Cancel' }).click();
+    await expect(accent).toContainText('#777777');
     await chrome.getByLabel('Density', { exact: true }).selectOption('compact');
+    await chrome
+      .getByLabel('Keep sidebar collapsed', { exact: true })
+      .uncheck();
     for (const [label, key] of [
       ['Inset web content', 'contentInset'],
       ['Content shadow', 'contentShadow'],
@@ -124,6 +158,9 @@ test('settings apply live, export/import, and survive restart', async () => {
         .toBe(previous);
     }
     await category('Tabs and workspaces');
+    await chrome
+      .getByLabel('Sleep tabs only when memory is low', { exact: true })
+      .uncheck();
     await chrome.getByLabel('Unload minutes', { exact: true }).fill('20');
     await category('General');
     await chrome.getByLabel('Startup', { exact: true }).selectOption('new-tab');
@@ -152,12 +189,48 @@ test('settings apply live, export/import, and survive restart', async () => {
       });
     }, wallpaper);
     await category('Home');
+    const background = (name: string) =>
+      chrome.getByRole('button', { name, exact: true });
+    await expect(background('Horizon')).toHaveAttribute('aria-pressed', 'true');
+    await background('Plain').click();
+    await expect(background('Plain')).toHaveAttribute('aria-pressed', 'true');
+    const home = app.windows().find((p) => p.url() === 'drift://newtab/')!;
+    const checkHome = async (mode: 'photo' | 'plain') => {
+      await chrome.evaluate(
+        (id) => window.drift.tab({ type: 'select', id }),
+        initial.activeTabId,
+      );
+      await expect(home.locator('html')).toHaveAttribute(
+        'data-background',
+        mode,
+      );
+      await expect(home.locator('.shore')).toHaveCount(0);
+      await expect(home.locator('body')).toHaveCSS(
+        'background-image',
+        mode === 'plain' ? 'none' : /^url\("data:image\/png/,
+      );
+      await home.locator('.gear').click({ noWaitAfter: true });
+      await expect(background('Photo')).toBeVisible();
+    };
+    await checkHome('plain');
     await chrome
       .getByRole('button', { name: 'Choose wallpaper', exact: true })
       .click();
     await expect(
       chrome.getByRole('button', { name: 'Remove wallpaper', exact: true }),
     ).toBeEnabled();
+    await expect(background('Photo')).toHaveAttribute('aria-pressed', 'true');
+    await checkHome('photo');
+    await background('Plain').click();
+    await expect
+      .poll(() =>
+        chrome.evaluate(
+          async () => (await window.drift.getState()).settings.homeBackground,
+        ),
+      )
+      .toBe('plain');
+    await background('Photo').click();
+    await expect(background('Photo')).toHaveAttribute('aria-pressed', 'true');
     await chrome
       .getByRole('button', { name: 'Remove wallpaper', exact: true })
       .click();

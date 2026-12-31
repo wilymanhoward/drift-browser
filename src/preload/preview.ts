@@ -2,7 +2,13 @@ import { ipcRenderer } from 'electron';
 
 // Isolated from site styles; the only message this control can send dismisses its own preview.
 if (window === window.top) {
-  let appearance = { dark: false, accent: '#5856d6', zoom: 1, visible: true };
+  let appearance = {
+    radius: 11,
+    dark: false,
+    accent: '#5856d6',
+    zoom: 1,
+    visible: true,
+  };
   let host: HTMLDivElement | undefined;
   let icon: SVGSVGElement;
   const update = () => {
@@ -17,10 +23,11 @@ if (window === window.top) {
       width: `${32 / zoom}px`,
       height: `${32 / zoom}px`,
       'z-index': '2147483647',
-      '--preview-bg': dark ? '#26272cf2' : '#fffffff2',
-      '--preview-text': dark ? '#f5f5f7' : '#1d1d1f',
+      '--preview-bg': dark ? '#303133f2' : '#fffffff2',
+      '--preview-text': dark ? '#ededeb' : '#2d302f',
       '--preview-border': dark ? '#ffffff29' : '#00000026',
       '--preview-accent': accent,
+      '--preview-radius': `${appearance.radius / zoom}px`,
     }))
       host.style.setProperty(key, value, 'important');
     icon.style.width = `${16 / zoom}px`;
@@ -60,7 +67,7 @@ if (window === window.top) {
       const root = host.attachShadow({ mode: 'closed', delegatesFocus: true });
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(`
-      button{box-sizing:border-box;display:grid;place-items:center;width:100%;height:100%;padding:0;border:1px solid var(--preview-border);border-radius:50%;background:var(--preview-bg);color:var(--preview-text);box-shadow:0 2px 8px #00000026;cursor:pointer}
+      button{box-sizing:border-box;display:grid;place-items:center;width:100%;height:100%;padding:0;border:1px solid var(--preview-border);border-radius:var(--preview-radius);background:var(--preview-bg);color:var(--preview-text);box-shadow:0 2px 8px #00000026;cursor:pointer}
       button:hover{filter:brightness(.94)}
       button:focus-visible{outline:2px solid var(--preview-accent);outline-offset:-3px}
       svg{display:block;pointer-events:none}

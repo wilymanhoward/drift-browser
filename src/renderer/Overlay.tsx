@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, CSSProperties } from 'react';
 import {
   X,
@@ -6,42 +6,84 @@ import {
   Bookmark as BookmarkIcon,
   Clock,
   ArrowUpRight,
-  Folder,
-  Trash2,
-  Pencil,
+  PanelsTopLeft,
+  Plus,
+  Printer,
+  Settings as Gear,
+  PictureInPicture2,
+  Languages,
+  Minus,
+  Maximize,
+  RotateCw,
+  PanelLeft,
+  Layers,
+  Undo2,
 } from 'lucide-react';
 import type {
-  Bookmark,
-  HistoryEntry,
   BrowserAction,
   BrowserState,
   LibraryData,
   OverlayEvent,
 } from '../shared/browser';
 import {
-  claudePrefix,
-  claudeURL,
+  chatPrefix,
+  chatCommand,
   isWebURL,
   NEW_TAB_URL,
   SETTINGS_URL,
   resolveInput,
 } from '../shared/navigation';
-import { fuzzyScore, searchEntries } from '../shared/search';
+import { initialSuggestions, searchEntries } from '../shared/search';
 import type { SearchEntry } from '../shared/search';
-import Shields from './Shields';
-import Settings from './Settings';
-import Workspaces from './Workspaces';
-import Downloads from './Downloads';
+import {
+  Downloads,
+  LibraryPanel,
+  PanelBoundary,
+  Settings,
+  Workspaces,
+} from './Panels';
+import type { DownloadList } from './useDownloads';
 import { ExtensionsPanel } from './Extensions';
 import { searchTemplate } from '../shared/settings';
 import BrowserMenu from './BrowserMenu';
 
+const matchIcons = {
+  tab: PanelsTopLeft,
+  history: Clock,
+  bookmark: BookmarkIcon,
+};
+const commandIcons: Record<string, typeof Search> = {
+  new: Plus,
+  history: Clock,
+  bookmarks: BookmarkIcon,
+  settings: Gear,
+  find: Search,
+  print: Printer,
+  pip: PictureInPicture2,
+  translate: Languages,
+  'zoom-in': Plus,
+  'zoom-out': Minus,
+  'zoom-reset': Maximize,
+  fullscreen: Maximize,
+  workspaces: Layers,
+  pin: PanelLeft,
+  reload: RotateCw,
+  reopen: Undo2,
+};
+const matchLabels = {
+  tab: 'Switch to tab',
+  history: 'History',
+  bookmark: 'Bookmark',
+};
+
 function Modal({
+  command,
   label,
   close,
   children,
   pageBounds,
 }: {
+  command: boolean;
   label: string;
   close: () => void;
   children: ReactNode;
@@ -56,7 +98,7 @@ function Modal({
   return (
     <dialog
       ref={dialog}
-      className={`chrome-dialog ${pageBounds ? 'settings-dialog' : ''}`}
+      className={`chrome-dialog ${pageBounds ? 'settings-dialog' : command ? 'command-dialog' : ''}`}
       style={pageBounds}
       aria-label={label}
       onKeyDown={(event) => {
@@ -75,7 +117,7 @@ function Modal({
     >
       <div className="dialog-content">
         <div className="dialog-heading">
-          <h1>{label}</h1>
+          <h1 className={command ? 'sr-only' : undefined}>{label}</h1>
           <button aria-label="Close dialog" onClick={close}>
             <X size={18} />
           </button>
@@ -88,14 +130,16 @@ function Modal({
 export default function Overlay({
   event,
   state,
+  downloads,
 }: {
   event: OverlayEvent;
   state: BrowserState;
+  downloads: DownloadList;
 }) {
   const [library, setLibrary] = useState<LibraryData | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (event.kind === 'menu') return;
+    if (!['command', 'bookmarks', 'history'].includes(event.kind)) return;
     let live = true;
     void window.drift
       .getLibrary()
@@ -153,6 +197,7 @@ export default function Overlay({
     <>
       {preview}
       <Modal
+        command={event.kind === 'command'}
         pageBounds={
           event.kind === 'settings'
             ? {
@@ -170,17 +215,15 @@ export default function Overlay({
               : 'Search and navigate'
             : event.kind === 'history'
               ? 'History'
-              : event.kind === 'shields'
-                ? 'Shields'
-                : event.kind === 'settings'
-                  ? 'Settings'
-                  : event.kind === 'workspaces'
-                    ? 'Workspaces'
-                    : event.kind === 'downloads'
-                      ? 'Downloads'
-                      : event.kind === 'extensions'
-                        ? 'Extensions'
-                        : 'Bookmarks'
+              : event.kind === 'settings'
+                ? 'Settings'
+                : event.kind === 'workspaces'
+                  ? 'Workspaces'
+                  : event.kind === 'downloads'
+                    ? 'Downloads'
+                    : event.kind === 'extensions'
+                      ? 'Extensions'
+                      : 'Bookmarks'
         }
         close={close}
       >
@@ -189,14 +232,18 @@ export default function Overlay({
             {error || library?.error || state.storageError}
           </p>
         )}
-        {event.kind === 'workspaces' ? (
-          <Workspaces state={state} />
+        {event.kind === 'workspaces' || event.kind === 'settings' ? (
+          <PanelBoundary>
+            {event.kind === 'workspaces' ? (
+              <Workspaces state={state} />
+            ) : (
+              <Settings state={state} downloads={downloads} />
+            )}
+          </PanelBoundary>
         ) : event.kind === 'downloads' ? (
-          <Downloads />
-        ) : event.kind === 'settings' ? (
-          <Settings state={state} />
-        ) : event.kind === 'shields' ? (
-          <Shields />
+          <PanelBoundary>
+            <Downloads {...downloads} />
+          </PanelBoundary>
         ) : event.kind === 'extensions' ? (
           <ExtensionsPanel state={state} />
         ) : !library ? (
@@ -204,12 +251,14 @@ export default function Overlay({
         ) : event.kind === 'command' ? (
           <CommandBar event={event} state={state} library={library} />
         ) : (
-          <LibraryPanel
-            kind={event.kind}
-            state={state}
-            library={library}
-            refresh={async () => setLibrary(await window.drift.getLibrary())}
-          />
+          <PanelBoundary>
+            <LibraryPanel
+              kind={event.kind}
+              state={state}
+              library={library}
+              refresh={async () => setLibrary(await window.drift.getLibrary())}
+            />
+          </PanelBoundary>
         )}
       </Modal>
     </>
@@ -234,100 +283,135 @@ function CommandBar({
   } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const mirror = useRef<HTMLSpanElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // The combobox keeps focus, so the browser won't scroll its active option.
+    if (selected < 0) list.current?.scrollTo(0, 0);
+    else
+      list.current
+        ?.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: 'nearest' });
+  }, [selected, query]);
+  useLayoutEffect(() => {
     setQuery(event.query);
     setSelected(-1);
     setImage(null);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.select();
-    });
+    // A paste immediately after Ctrl+L must replace the old address.
+    input.current?.focus();
+    input.current?.select();
   }, [event]);
-  const commands: {
-    id: string;
-    title: string;
-    action: BrowserAction | 'pin';
-  }[] = [
-    { id: 'new', title: 'Open a new tab', action: 'new-tab' },
-    { id: 'history', title: 'Show browsing history', action: 'show-history' },
-    { id: 'bookmarks', title: 'Show bookmarks', action: 'show-bookmarks' },
-    { id: 'settings', title: 'Open settings', action: 'show-settings' },
-    { id: 'find', title: 'Find in current page', action: 'find' },
-    { id: 'print', title: 'Print current page', action: 'print' },
-    { id: 'pip', title: 'Picture in picture', action: 'pip' },
-    { id: 'translate', title: 'Translate page', action: 'translate' },
-    { id: 'zoom-in', title: 'Zoom in', action: 'zoom-in' },
-    { id: 'zoom-out', title: 'Zoom out', action: 'zoom-out' },
-    { id: 'zoom-reset', title: 'Reset page zoom', action: 'zoom-reset' },
-    { id: 'fullscreen', title: 'Toggle fullscreen', action: 'fullscreen' },
-    { id: 'workspaces', title: 'Manage workspaces', action: 'show-workspaces' },
-    { id: 'downloads', title: 'Show downloads', action: 'show-downloads' },
-    {
-      id: 'extensions',
-      title: 'Manage extensions',
-      action: 'show-extensions',
-    },
-    { id: 'compact', title: 'Toggle compact mode', action: 'compact' },
-    { id: 'split', title: 'Toggle split view', action: 'split' },
-    {
-      id: 'pin',
-      title: state.sidebar.pinned ? 'Unpin sidebar' : 'Pin sidebar open',
-      action: 'pin',
-    },
-    { id: 'reload', title: 'Reload current tab', action: 'reload' },
-    ...(state.canReopen
-      ? [
-          {
-            id: 'reopen',
-            title: 'Reopen closed tab',
-            action: 'reopen-tab' as const,
-          },
-        ]
-      : []),
-  ];
-  const entries: SearchEntry[] = [
-    ...state.tabs.map((tab) => ({
-      id: tab.id,
-      kind: 'tab' as const,
-      title: tab.title || 'New tab',
-      url: tab.url,
-    })),
-    ...library.bookmarks.map((item) => ({
-      ...item,
-      kind: 'bookmark' as const,
-    })),
-    ...library.history.map((item) => ({
-      ...item,
-      id: item.url,
-      kind: 'history' as const,
-    })),
-    ...commands.map((command) => ({
-      id: command.id,
-      title: command.title,
-      kind: 'command' as const,
-      url: '',
-    })),
-  ];
-  // Text only: with an image chip the bar stays a Lens search.
-  const claude = claudeURL(query);
-  const prefix = claudePrefix(query);
+  const commands = useMemo(() => {
+    const items: {
+      id: string;
+      title: string;
+      action: BrowserAction | 'pin';
+    }[] = [
+      { id: 'new', title: 'Open a new tab', action: 'new-tab' },
+      { id: 'history', title: 'Show browsing history', action: 'show-history' },
+      { id: 'bookmarks', title: 'Show bookmarks', action: 'show-bookmarks' },
+      { id: 'settings', title: 'Open settings', action: 'show-settings' },
+      { id: 'find', title: 'Find in current page', action: 'find' },
+      { id: 'print', title: 'Print current page', action: 'print' },
+      { id: 'pip', title: 'Picture in picture', action: 'pip' },
+      { id: 'translate', title: 'Translate page', action: 'translate' },
+      { id: 'zoom-in', title: 'Zoom in', action: 'zoom-in' },
+      { id: 'zoom-out', title: 'Zoom out', action: 'zoom-out' },
+      { id: 'zoom-reset', title: 'Reset page zoom', action: 'zoom-reset' },
+      { id: 'fullscreen', title: 'Toggle fullscreen', action: 'fullscreen' },
+      {
+        id: 'workspaces',
+        title: 'Manage workspaces',
+        action: 'show-workspaces',
+      },
+      { id: 'downloads', title: 'Show downloads', action: 'show-downloads' },
+      {
+        id: 'extensions',
+        title: 'Manage extensions',
+        action: 'show-extensions',
+      },
+      { id: 'compact', title: 'Toggle compact mode', action: 'compact' },
+      { id: 'split', title: 'Toggle split view', action: 'split' },
+      {
+        id: 'pin',
+        title: state.sidebar.pinned ? 'Unpin sidebar' : 'Pin sidebar open',
+        action: 'pin',
+      },
+      { id: 'reload', title: 'Reload current tab', action: 'reload' },
+      ...(state.canReopen
+        ? [
+            {
+              id: 'reopen',
+              title: 'Reopen closed tab',
+              action: 'reopen-tab' as const,
+            },
+          ]
+        : []),
+    ];
+    return items;
+  }, [state.sidebar.pinned, state.canReopen]);
+  // Chat and image searches never show saved matches. Skip building and
+  // retaining thousands of duplicate rows while the provider handles input.
+  const chat = chatCommand(query);
+  const hideResults = !!(image || chat);
+  const entries = useMemo<SearchEntry[]>(
+    () =>
+      hideResults
+        ? []
+        : [
+            ...state.tabs.map((tab) => ({
+              id: tab.id,
+              kind: 'tab' as const,
+              title: tab.title || 'New tab',
+              url: tab.url,
+            })),
+            ...library.bookmarks.map((item) => ({
+              id: item.id,
+              url: item.url,
+              title: item.title,
+              kind: 'bookmark' as const,
+            })),
+            ...library.history.map((item) => ({
+              url: item.url,
+              title: item.title,
+              id: item.url,
+              kind: 'history' as const,
+            })),
+            ...commands.map((command) => ({
+              id: command.id,
+              title: command.title,
+              kind: 'command' as const,
+              url: '',
+            })),
+          ],
+    [state.tabs, library, commands, hideResults],
+  );
+  const provider = chat?.label;
+  const prefix = chatPrefix(query);
   // The colored copy behind the input follows it when long text scrolls.
   const syncMirror = () => {
     if (mirror.current && input.current)
       mirror.current.scrollLeft = input.current.scrollLeft;
   };
   useEffect(syncMirror);
-  const results = image || claude ? [] : searchEntries(entries, query);
-  // On a web page, "/claude" can also take the page along.
-  const pageAsk = !!claude && !image && isWebURL(state.url);
+  const results = useMemo(
+    () =>
+      hideResults
+        ? []
+        : query.trim()
+          ? searchEntries(entries, query)
+          : initialSuggestions(entries),
+    [hideResults, entries, query],
+  );
+  // On a web page, a chat command can also take the page along.
+  const pageAsk = !!chat && !image && isWebURL(state.url);
   const pageSite = pageAsk ? new URL(state.url).host : '';
   const run = async (entry?: SearchEntry, aboutPage = false) => {
     setError(null);
     try {
       if (aboutPage) {
-        await window.drift.claudePage(query);
-      } else if (image && claude && !entry) {
-        await window.drift.claude(image.bytes, query);
+        await window.drift.chatPage(query);
+      } else if (image && chat && !entry) {
+        await window.drift.chatImage(image.bytes, query);
         setImage(null);
       } else if (image && !entry) {
         await window.drift.lens(image.bytes, query);
@@ -344,7 +428,7 @@ function CommandBar({
       } else {
         const target = entry?.url ?? query;
         resolveInput(
-          entry?.url ?? claude ?? query,
+          entry?.url ?? chat?.url ?? query,
           searchTemplate(state.settings),
         );
         await window.drift.navigate(target);
@@ -352,10 +436,12 @@ function CommandBar({
     } catch {
       setError(
         aboutPage
-          ? 'This page could not be read for Claude.'
-          : image
-            ? 'Google Lens could not take this image. Try a PNG or JPEG under 20 MB.'
-            : 'Enter a valid address or search term.',
+          ? `This page could not be read for ${provider}.`
+          : image && chat
+            ? 'Could not attach the image to ' + provider + '.'
+            : image
+              ? 'Google Lens could not take this image. Try a PNG or JPEG under 20 MB.'
+              : 'Enter a valid address or search term.',
       );
     }
   };
@@ -387,7 +473,9 @@ function CommandBar({
             </span>
           </div>
         )}
-        <span className={`query-field${prefix ? ' claude' : ''}`}>
+        <span
+          className={`query-field${prefix ? (chat?.gpt ? ' chat gpt' : ' chat') : ''}`}
+        >
           {prefix > 0 && (
             <span className="query-mirror" aria-hidden="true" ref={mirror}>
               <mark>{query.slice(0, prefix)}</mark>
@@ -400,8 +488,10 @@ function CommandBar({
             onSelect={syncMirror}
             role="combobox"
             aria-label="Web address"
-            aria-expanded={results.length > 0 || !!claude}
+            aria-expanded={results.length > 0 || !!chat}
             aria-controls="command-results"
+            aria-describedby="command-hint"
+            aria-autocomplete="list"
             aria-activedescendant={
               selected >= 0 ? `result-${selected}` : undefined
             }
@@ -468,15 +558,18 @@ function CommandBar({
           <ArrowUpRight size={18} />
         </button>
       </form>
-      <p className="command-hint">
-        {image && claude
-          ? 'Enter to ask Claude about this image.'
+      <p
+        className={image || chat ? 'command-hint' : 'sr-only'}
+        id="command-hint"
+      >
+        {image && chat
+          ? `Enter to ask ${provider} about this image.`
           : image
             ? 'Enter to search this image with Google Lens. Backspace removes it.'
             : pageAsk
-              ? 'Enter to ask Claude on claude.ai. Shift+Enter to ask about this page.'
-              : claude
-                ? 'Enter to ask Claude on claude.ai.'
+              ? `Enter to ask ${provider} on ${chat?.host}. Shift+Enter to ask about this page.`
+              : chat
+                ? `Enter to ask ${provider} on ${chat?.host}.`
                 : `Enter to browse or search ${state.settings.searchEngine}. Use ↓ to choose a match.`}
       </p>
       {error && (
@@ -485,31 +578,46 @@ function CommandBar({
         </p>
       )}
       <div
+        ref={list}
         id="command-results"
         role="listbox"
-        aria-label="Matching tabs and saved pages"
+        aria-label="Matching tabs, saved pages and commands"
       >
-        {results.map((entry, index) => (
-          <button
-            id={`result-${index}`}
-            key={`${entry.kind}-${entry.id}`}
-            role="option"
-            aria-selected={index === selected}
-            className="command-result"
-            onClick={() => void run(entry)}
-          >
-            <span className="result-copy">
-              <strong>{entry.title}</strong>
-              {entry.url && (
-                <small>
-                  {entry.url === NEW_TAB_URL ? 'Drift new tab' : entry.url}
-                </small>
-              )}
-            </span>
-            <span className="result-kind">{entry.kind}</span>
-          </button>
-        ))}
-        {claude && (
+        {results.map((entry, index) => {
+          const Icon =
+            entry.kind === 'command'
+              ? (commandIcons[entry.id] ?? ArrowUpRight)
+              : matchIcons[entry.kind];
+          const hint =
+            entry.kind === 'command'
+              ? state.settings.shortcuts[
+                  commands.find((c) => c.id === entry.id)?.action ?? ''
+                ]
+              : matchLabels[entry.kind];
+          return (
+            <button
+              id={`result-${index}`}
+              key={`${entry.kind}-${entry.id}`}
+              role="option"
+              aria-selected={index === selected}
+              className="command-result"
+              title={entry.url || entry.title}
+              onClick={() => void run(entry)}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span className="result-copy">
+                <strong>{entry.title}</strong>
+                {entry.url && (
+                  <small title={entry.url}>
+                    {entry.url === NEW_TAB_URL ? 'Drift new tab' : entry.url}
+                  </small>
+                )}
+              </span>
+              {hint && <span className="result-kind">{hint}</span>}
+            </button>
+          );
+        })}
+        {chat && (
           <button
             role="option"
             aria-selected={false}
@@ -517,12 +625,10 @@ function CommandBar({
             onClick={() => void run()}
           >
             <span className="result-copy">
-              <strong>Ask Claude</strong>
-              <small>
-                {query.trim().replace(/^\/claude\s*/i, '') || 'claude.ai'}
-              </small>
+              <strong>Ask {provider}</strong>
+              <small>{chat?.prompt || chat.host}</small>
             </span>
-            <span className="result-kind">claude</span>
+            <span className="result-kind">{chat?.host}</span>
           </button>
         )}
         {pageAsk && (
@@ -534,273 +640,21 @@ function CommandBar({
             onClick={() => void run(undefined, true)}
           >
             <span className="result-copy">
-              <strong>Ask Claude about this page</strong>
+              <strong>Ask {provider} about this page</strong>
               <small>
-                {pageSite} �{' '}
-                {query.trim().replace(/^\/claude\s*/i, '') ||
-                  'Summarize this page'}
+                {pageSite} · {chat?.prompt || 'Summarize this page'}
               </small>
             </span>
-            <span className="result-kind">claude</span>
+            <span className="result-kind">{chat?.host}</span>
           </button>
         )}
-        {results.length === 0 && !claude && (
+        {results.length === 0 && !chat && (
           <p className="empty-state">
             {image
               ? 'Add words to narrow the search, or press Enter.'
               : 'No saved matches. Press Enter to browse or search.'}
           </p>
         )}
-      </div>
-    </>
-  );
-}
-function LibraryPanel({
-  kind,
-  state,
-  library,
-  refresh,
-}: {
-  kind: 'history' | 'bookmarks';
-  state: BrowserState;
-  library: LibraryData;
-  refresh: () => Promise<void>;
-}) {
-  const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState<{
-    id?: string;
-    url: string;
-    title: string;
-    folder: string;
-  } | null>(() =>
-    kind === 'bookmarks' && state.url === NEW_TAB_URL
-      ? { url: '', title: '', folder: 'Bookmarks' }
-      : null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const entries = useMemo(
-    () =>
-      kind === 'history'
-        ? library.history.filter(
-            (item) => fuzzyScore(query, `${item.title} ${item.url}`) >= 0,
-          )
-        : library.bookmarks.filter(
-            (item) =>
-              fuzzyScore(query, `${item.folder} ${item.title} ${item.url}`) >=
-              0,
-          ),
-    [kind, library, query],
-  );
-  const mutate = async (task: () => Promise<void>) => {
-    setError(null);
-    try {
-      await task();
-      await refresh();
-    } catch {
-      setError(
-        'The change could not be saved. Check the address and storage status.',
-      );
-    }
-  };
-  return (
-    <>
-      <div className="library-tools">
-        <input
-          autoFocus={!draft}
-          aria-label={
-            kind === 'history' ? 'Search history' : 'Search bookmarks'
-          }
-          placeholder={
-            kind === 'history' ? 'Search history' : 'Search bookmarks'
-          }
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        {kind === 'history' ? (
-          <button
-            className="text-button"
-            disabled={!library.history.length}
-            onClick={() => void mutate(() => window.drift.clearHistory())}
-          >
-            Clear history
-          </button>
-        ) : (
-          <button
-            className="text-button"
-            onClick={() => {
-              const existing = library.bookmarks.find(
-                (item) => item.url === state.url,
-              );
-              setDraft(
-                existing ?? {
-                  url: isWebURL(state.url) ? state.url : '',
-                  title: isWebURL(state.url) ? state.title || state.url : '',
-                  folder: 'Bookmarks',
-                },
-              );
-            }}
-          >
-            {isWebURL(state.url) ? 'Bookmark this page' : 'Add bookmark'}
-          </button>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {draft && (
-        <form
-          className="bookmark-editor"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void mutate(async () => {
-              await window.drift.bookmark({
-                type: 'save',
-                ...(draft.id ? { id: draft.id } : {}),
-                url: draft.url,
-                title: draft.title,
-                folder: draft.folder,
-              });
-              setDraft(null);
-            });
-          }}
-        >
-          <label>
-            Address
-            <input
-              aria-label="Bookmark address"
-              autoFocus
-              value={draft.url}
-              onChange={(event) =>
-                setDraft({ ...draft, url: event.target.value })
-              }
-              required
-              maxLength={8192}
-            />
-          </label>
-          <label>
-            Title
-            <input
-              aria-label="Bookmark title"
-              value={draft.title}
-              onChange={(event) =>
-                setDraft({ ...draft, title: event.target.value })
-              }
-              required
-              maxLength={1024}
-            />
-          </label>
-          <label>
-            Folder
-            <input
-              aria-label="Bookmark folder"
-              value={draft.folder}
-              onChange={(event) =>
-                setDraft({ ...draft, folder: event.target.value })
-              }
-              maxLength={80}
-            />
-          </label>
-          <div>
-            <button type="submit" className="text-button primary">
-              Save bookmark
-            </button>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setDraft(null)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-      <div className="library-list">
-        {entries.length === 0 && (
-          <p className="empty-state">
-            {query
-              ? 'No matching pages.'
-              : kind === 'history'
-                ? 'Pages you visit will appear here.'
-                : 'Save a page to begin your bookmarks.'}
-          </p>
-        )}
-        {kind === 'bookmarks'
-          ? [
-              ...new Set((entries as Bookmark[]).map((item) => item.folder)),
-            ].map((folder) => (
-              <section key={folder}>
-                <h2>
-                  <Folder size={14} />
-                  {folder}
-                </h2>
-                {(entries as Bookmark[])
-                  .filter((item) => item.folder === folder)
-                  .map((item) => (
-                    <div className="library-row" key={item.id}>
-                      <button
-                        className="saved-page"
-                        onClick={() =>
-                          void window.drift
-                            .navigate(item.url)
-                            .catch(() =>
-                              setError('This bookmark could not be opened.'),
-                            )
-                        }
-                      >
-                        <BookmarkIcon size={16} />
-                        <span>
-                          <strong>{item.title}</strong>
-                          <small>{item.url}</small>
-                        </span>
-                      </button>
-                      <button
-                        aria-label={`Edit ${item.title}`}
-                        title="Edit bookmark"
-                        onClick={() => setDraft(item)}
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        aria-label={`Remove ${item.title}`}
-                        title="Remove bookmark"
-                        onClick={() =>
-                          void mutate(() =>
-                            window.drift.bookmark({
-                              type: 'remove',
-                              id: item.id,
-                            }),
-                          )
-                        }
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  ))}
-              </section>
-            ))
-          : (entries as HistoryEntry[]).map((item) => (
-              <div className="library-row" key={item.url}>
-                <button
-                  className="saved-page"
-                  onClick={() =>
-                    void window.drift
-                      .navigate(item.url)
-                      .catch(() =>
-                        setError('This history entry could not be opened.'),
-                      )
-                  }
-                >
-                  <Clock size={16} />
-                  <span>
-                    <strong>{item.title}</strong>
-                    <small>{item.url}</small>
-                  </span>
-                </button>
-                <time>{new Date(item.lastVisited).toLocaleDateString()}</time>
-              </div>
-            ))}
       </div>
     </>
   );

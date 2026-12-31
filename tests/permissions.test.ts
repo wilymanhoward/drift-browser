@@ -7,13 +7,15 @@ import { PrivacyController, permissionLabel } from '../src/main/privacy';
 vi.mock('electron', () => ({
   app: { userAgentFallback: 'Chrome/140.0.0.0' },
   dialog: { showMessageBox: vi.fn(async () => ({ response: 1 })) },
-  ipcMain: { on: vi.fn() },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
   webContents: { fromId: vi.fn() },
 }));
-vi.mock('../src/main/cosmetics', () => ({ enableCosmetics: vi.fn() }));
+vi.mock('../src/main/cosmetics', () => ({
+  enableCosmetics: vi.fn(() => vi.fn()),
+}));
 afterEach(() => vi.clearAllMocks());
 
-async function fixture() {
+async function fixture(confirmExternal = vi.fn(async () => true)) {
   const session = {
     getUserAgent: () => 'Chrome/140.0.0.0',
     setUserAgent: vi.fn(),
@@ -33,6 +35,7 @@ async function fixture() {
     true,
     vi.fn(),
     vi.fn(),
+    confirmExternal,
   );
   await privacy.load();
   const check = session.setPermissionCheckHandler.mock.calls[0][0]!;
@@ -168,7 +171,8 @@ it('grants clipboard writes and pointer lock to web pages without a prompt', asy
 });
 
 it('asks before handing a link to another app and never opens local-file schemes', async () => {
-  const { privacy, request, page } = await fixture();
+  const confirm = vi.fn(async () => true);
+  const { privacy, request, page } = await fixture(confirm);
   const a = page(1, 'https://mail.example/');
   const open = (externalURL: string) =>
     new Promise<boolean>((resolve) =>
@@ -179,11 +183,19 @@ it('asks before handing a link to another app and never opens local-file schemes
       } as never),
     );
   expect(await open('mailto:someone@example.com')).toBe(true);
-  expect(dialog.showMessageBox).toHaveBeenCalledTimes(1);
+  expect(confirm).toHaveBeenCalledWith(
+    a,
+    'https://mail.example',
+    'mailto:someone@example.com',
+  );
   expect(await open('file:///C:/Windows/System32/calc.exe')).toBe(false);
   expect(await open('search-ms:query=x')).toBe(false);
   expect(await open('ms-msdt:/id')).toBe(false);
-  expect(dialog.showMessageBox).toHaveBeenCalledTimes(1);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  confirm.mockResolvedValue(false);
+  for (let i = 0; i < 5; i++)
+    expect(await open('claude://code/new')).toBe(false);
+  expect(confirm).toHaveBeenCalledTimes(4);
   privacy.dispose();
 });
 

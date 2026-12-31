@@ -1,4 +1,7 @@
 import { app, dialog, BrowserWindow } from 'electron';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { load, JSON_SCHEMA } from 'js-yaml';
 import type { AppUpdater } from 'electron-updater';
 import type { UpdateStatus } from '../shared/browser';
 
@@ -46,13 +49,44 @@ export async function updateCommand(command: unknown): Promise<UpdateStatus> {
   return { ...status, current: app.getVersion() };
 }
 
-// Downloads new releases from the GitHub feed in electron-builder.json in the
-// background and installs them on the next quit, or right away if the user
-// chooses to restart. Builds are unsigned, so app-update.yml carries no
-// publisherName and the installer's signature is not checked; the download is
-// still verified against the sha512 in latest.yml.
+// electron-updater skips Authenticode verification without publisherName.
+// A checksum from the release feed alone cannot authenticate the publisher.
+export function trustedUpdateConfig(yaml: string): boolean {
+  try {
+    const config = load(yaml, { schema: JSON_SCHEMA }) as Record<
+      string,
+      unknown
+    >;
+    if (
+      config.provider !== 'github' ||
+      config.owner !== 'wilymanhoward' ||
+      config.repo !== 'drift-browser' ||
+      (config.host && config.host !== 'github.com') ||
+      (config.protocol && config.protocol !== 'https')
+    )
+      return false;
+    const publisher = config.publisherName;
+    const names = Array.isArray(publisher) ? publisher : [publisher];
+    return (
+      names.length > 0 &&
+      names.every(
+        (name) =>
+          typeof name === 'string' &&
+          name.trim().length > 0 &&
+          !name.includes('*'),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
 export async function startAutoUpdates() {
   if (!canAutoUpdate()) return;
+  const config = await readFile(
+    path.join(process.resourcesPath, 'app-update.yml'),
+    'utf8',
+  ).catch(() => null);
+  if (!config || !trustedUpdateConfig(config)) return;
   let loaded: AppUpdater;
   try {
     ({ autoUpdater: loaded } = await import('electron-updater'));

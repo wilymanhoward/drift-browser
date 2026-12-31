@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, X } from 'lucide-react';
+import { ChevronUp, ChevronDown, Search, X } from 'lucide-react';
 import type { BrowserState } from '../shared/browser';
 export default function FindBar({ state }: { state: BrowserState }) {
   const input = useRef<HTMLInputElement>(null);
@@ -34,11 +34,12 @@ export default function FindBar({ state }: { state: BrowserState }) {
         run({ type: 'next', forward: true });
       }}
     >
-      <label htmlFor="find-query">Find</label>
+      <Search size={15} aria-hidden="true" />
       <input
         ref={input}
         id="find-query"
         aria-label="Find text"
+        placeholder="Find in page"
         maxLength={1024}
         value={state.find!.query}
         autoComplete="off"
@@ -59,21 +60,24 @@ export default function FindBar({ state }: { state: BrowserState }) {
       <button
         type="button"
         aria-label="Previous match"
+        title="Previous match (Shift+Enter)"
         disabled={!state.find!.matches}
         onClick={() => run({ type: 'next', forward: false })}
       >
-        <ArrowUp size={16} />
+        <ChevronUp size={16} />
       </button>
       <button
         type="submit"
         aria-label="Next match"
+        title="Next match (Enter)"
         disabled={!state.find!.matches}
       >
-        <ArrowDown size={16} />
+        <ChevronDown size={16} />
       </button>
       <button
         type="button"
         aria-label="Close find"
+        title="Close find (Esc)"
         onClick={() => run({ type: 'close' })}
       >
         <X size={16} />

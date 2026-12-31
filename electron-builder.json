@@ -12,6 +12,12 @@
     "!**/*.map"
   ],
   "asar": true,
+  "asarUnpack": [
+    "dist/main/drift-move.node",
+    "dist/main/drift-bookmarks.exe",
+    "dist/main/drift-hello.exe",
+    "dist/main/drift-power.exe"
+  ],
   "npmRebuild": false,
   "electronFuses": {
     "runAsNode": false,
