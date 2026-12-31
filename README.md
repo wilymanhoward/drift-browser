@@ -20,14 +20,14 @@ You opened one tab to look something up. Eleven links later, you still need the 
 
 You're halfway through a report. The conclusion sounds convincing, but do the numbers back it up? Press <kbd>Ctrl</kbd> + <kbd>L</kbd> and type your question after `/claude`.
 
-![Drift's address bar with “/claude Which numbers on this page support the conclusion? Quote the relevant lines.” and “Ask Claude about this page” selected.](docs/ask-claude.png)
+![Drift's address bar framed by a sunset, with “/claude Which numbers on this page support the conclusion? Quote the relevant lines.” and “Ask Claude about this page” selected.](docs/drift-claude.webp)
 
 Press <kbd>Shift</kbd> + <kbd>Enter</kbd> to send the question and page text to Claude in a new tab. Your report stays right where you left it. Drag the answer to the edge of the screen to read both side by side with Windows Snap.
 
 **Just curious about something?** Open a new tab, type `/gpt` followed by a question, and press <kbd>Enter</kbd>. Drift sends just your question to ChatGPT.
 
 <p align="center">
-  <img src="docs/ask-gpt.png" width="720" alt="Drift's dark new tab page with the question /gpt Why does the moon look larger near the horizon?">
+  <img src="docs/drift-gpt.webp" width="1000" alt="Drift's new tab search framed by a moonlit bay, with the question /gpt Why does the moon look larger near the horizon?">
 </p>
 
 <details>
