@@ -18,18 +18,27 @@ You opened one tab to look something up. Eleven links later, you still need the 
 
 ## Ask a question without losing your place
 
-You're halfway through a long report. There's a claim in the conclusion you want to check. Press <kbd>Ctrl</kbd> + <kbd>L</kbd> and type this into Drift's address bar.
+You're halfway through a report. The conclusion sounds convincing, but do the numbers back it up? Press <kbd>Ctrl</kbd> + <kbd>L</kbd> and type your question after `/claude`.
+
+![Drift's address bar with “/claude Which numbers on this page support the conclusion? Quote the relevant lines.” and “Ask Claude about this page” selected.](docs/ask-claude.png)
+
+Press <kbd>Shift</kbd> + <kbd>Enter</kbd> to send the question and page text to Claude in a new tab. Your report stays right where you left it. Drag the answer to the edge of the screen to read both side by side with Windows Snap.
+
+**Just curious about something?** Open a new tab, type `/gpt` followed by a question, and press <kbd>Enter</kbd>. Drift sends just your question to ChatGPT.
+
+<p align="center">
+  <img src="docs/ask-gpt.png" width="720" alt="Drift's dark new tab page with the question /gpt Why does the moon look larger near the horizon?">
+</p>
+
+<details>
+<summary>Copy the prompts and see all four shortcuts</summary>
 
 ```text
 /claude Which numbers on this page support the conclusion? Quote the relevant lines.
 ```
 
-Press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Drift opens Claude in a new tab and sends your question with the page text. The report stays open at your reading position. Pull the answer to the edge of the screen and let Windows snap it beside the source.
-
-Prefer ChatGPT? The same shortcut works with `/gpt`.
-
 ```text
-/gpt Turn the setup instructions on this page into a checklist for Windows.
+/gpt Why does the moon look larger near the horizon?
 ```
 
 | What you want to do                     | What to press                                                    |
@@ -38,6 +47,8 @@ Prefer ChatGPT? The same shortcut works with `/gpt`.
 | Ask about the current page              | Add your question after either command and press **Shift+Enter** |
 | Get a quick summary                     | Type just `/gpt` or `/claude` and press **Shift+Enter**          |
 | Ask about a screenshot                  | Paste the image alongside your prompt and press **Enter**        |
+
+</details>
 
 Drift uses the provider's website. You may need to sign in. **Shift+Enter shares the page title, URL and up to 100,000 characters of text** with the provider you choose. Text prompts can appear in URL history. Check what you're sharing before sending private content.
 
