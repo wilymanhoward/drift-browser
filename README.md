@@ -28,7 +28,7 @@ We opened the same twelve websites in Drift, Brave and Chrome. **All twelve tabs
 
 At twelve tabs, Drift used **78 MiB less private RAM than Brave** and **553.5 MiB less than Chrome**. At one tab, the gap with Brave was just 4 MiB. We'd call that a tie.
 
-One run on one Windows laptop, with fresh profiles and hardware acceleration enabled. Chrome chose a different GPU. CPU was sampled after loading, so these numbers say little about how fast a page opens. [See the sites, samples, and how to run it yourself](docs/benchmarks/1.0.0.md).
+One run of the 1.0.0 release candidate on a Windows laptop, with fresh profiles and hardware acceleration enabled. Chrome chose a different GPU. CPU was sampled after loading, so these numbers say little about how fast a page opens. [See the sites, samples, and how to run it yourself](docs/benchmarks/1.0.0.md).
 
 ## Try this first
 
