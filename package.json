@@ -35,8 +35,8 @@
       "adm-zip": "0.6.1"
     },
     "semver": "7.8.6",
-    "tar": "8.2.3",
-    "minimatch@>=7": "11.0.31"
+    "tar": "8.2.4",
+    "minimatch@>=7": "11.0.33"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
@@ -57,7 +57,7 @@
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
-    "vite": "8.3.7",
+    "vite": "8.3.8",
     "vitest": "5.0.5"
   }
 }
