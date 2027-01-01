@@ -1,11 +1,13 @@
 import './library.css';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Bookmark as BookmarkIcon,
   Clock,
   Folder,
   Pencil,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   Bookmark,
@@ -28,6 +30,9 @@ export default function LibraryPanel({
   refresh: () => Promise<void>;
 }) {
   const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const searchLabel =
+    kind === 'history' ? 'Search history' : 'Search bookmarks';
   const [draft, setDraft] = useState<{
     id?: string;
     url: string;
@@ -85,20 +90,32 @@ export default function LibraryPanel({
   return (
     <>
       <div className="library-tools">
-        <input
-          autoFocus={!draft}
-          aria-label={
-            kind === 'history' ? 'Search history' : 'Search bookmarks'
-          }
-          placeholder={
-            kind === 'history' ? 'Search history' : 'Search bookmarks'
-          }
-          value={query}
-          onChange={(event) => {
-            setPage(0);
-            setQuery(event.target.value);
-          }}
-        />
+        <div className="library-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            ref={search}
+            autoFocus={!draft}
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            value={query}
+            onChange={(event) => {
+              setPage(0);
+              setQuery(event.target.value);
+            }}
+          />
+          {query && (
+            <button
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery('');
+                setPage(0);
+                search.current?.focus();
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
         {kind === 'history' ? (
           <button
             className="text-button"
@@ -107,7 +124,7 @@ export default function LibraryPanel({
           >
             Clear history
           </button>
-        ) : (
+        ) : !draft ? (
           <button
             className="text-button"
             onClick={() => {
@@ -125,7 +142,7 @@ export default function LibraryPanel({
           >
             {isWebURL(state.url) ? 'Bookmark this page' : 'Add bookmark'}
           </button>
-        )}
+        ) : null}
       </div>
       {error && (
         <p role="alert" className="error">
@@ -149,6 +166,7 @@ export default function LibraryPanel({
             });
           }}
         >
+          <h2>{draft.id ? 'Edit bookmark' : 'New bookmark'}</h2>
           <label>
             Address
             <input
@@ -186,15 +204,15 @@ export default function LibraryPanel({
             />
           </label>
           <div>
-            <button type="submit" className="text-button primary">
-              Save bookmark
-            </button>
             <button
               type="button"
               className="text-button"
               onClick={() => setDraft(null)}
             >
               Cancel
+            </button>
+            <button type="submit" className="text-button primary">
+              Save bookmark
             </button>
           </div>
         </form>
@@ -222,7 +240,7 @@ export default function LibraryPanel({
         </nav>
       )}
       <div className="library-list" key={start}>
-        {entries.length === 0 && (
+        {!draft && entries.length === 0 && (
           <p className="empty-state">
             {query
               ? 'No matching pages.'

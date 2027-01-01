@@ -44,7 +44,7 @@ const ready = (prompt: string) => `new Promise((resolve) => {
 
 // After a paste, waits for the send button to be usable again, which
 // is when the upload has finished, and for a pasted image to show (a new
-// picture on the page; `before` is -1 for pasted text).
+// picture on the page).
 const uploaded = (before: number) => `new Promise((resolve) => {
   const end = Date.now() + 60000;
   let since = 0;
@@ -103,12 +103,18 @@ export async function readPage(page: WebContents) {
 const gptBox = `[...document.querySelectorAll('#prompt-textarea, .ProseMirror[contenteditable="true"]')]
   .find(box => box.getClientRects().length && (box.isContentEditable ||
     (box instanceof HTMLTextAreaElement && !box.disabled && !box.readOnly)))`;
-const gptReady = (prompt: string) => `new Promise(resolve => {
+const claudeBox = `[...document.querySelectorAll('.ProseMirror[contenteditable="true"], [data-testid="chat-input"][contenteditable="true"], [contenteditable="true"][role="textbox"], textarea[data-testid="chat-input"]')]
+  .find(box => box.getClientRects().length && getComputedStyle(box).visibility==='visible' && !box.disabled && !box.readOnly)`;
+const composerReady = (
+  prompt: string,
+  gpt: boolean,
+) => `new Promise(resolve => {
   const end=Date.now()+15000;
   let previous;
   const check=()=>{
-    if(location.href!=='https://chatgpt.com/')return resolve(false);
-    const box=${gptBox};
+    const url=new URL(location.href);
+    if(url.origin+url.pathname!==${JSON.stringify(gpt ? 'https://chatgpt.com/' : 'https://claude.ai/new')} || url.searchParams.has('q'))return resolve(false);
+    const box=${gpt ? gptBox : claudeBox};
     if(box && box===previous){
       if ((box.value ?? box.innerText).trim()) return resolve(false);
       box.focus();
@@ -125,7 +131,7 @@ const gptReady = (prompt: string) => `new Promise(resolve => {
 })`;
 // Providers can remove q or add model preferences while the editor loads.
 // Keep the origin, new-chat path and any remaining question pinned.
-function commandPage(address: string, gpt: boolean, prompt: string) {
+function commandPage(address: string, gpt: boolean, prompt?: string) {
   const url = URL.parse(address);
   return (
     !!url &&
@@ -165,7 +171,9 @@ const submitPrompt = (
     const box=${
       gpt
         ? gptBox
-        : `[...document.querySelectorAll('[contenteditable="true"],textarea')]
+        : !linked
+          ? claudeBox
+          : `[...document.querySelectorAll('[contenteditable="true"],textarea')]
       .find(el=>el.getClientRects().length && !el.disabled && !el.readOnly && (el.value??el.innerText).trim())`
     };
     const value=box ? (box.value ?? box.innerText).trim() : '';
@@ -180,7 +188,7 @@ const submitPrompt = (
         button.click();
         return resolve(true);
       }
-      if(!button && ${linked} && Date.now()-since>=1800 && document.hasFocus()){
+      if(!button && ${linked || !gpt} && Date.now()-since>=1800 && document.hasFocus()){
         box.focus();
         if(document.activeElement===box)return resolve('enter');
       }
@@ -202,15 +210,14 @@ export function sendChatPrompt(
   pending.get(page)?.();
   const { prompt, gpt } = command;
   const linked = !image && !text;
-  const expected = gpt && text ? prompt + text : prompt;
-  const matches = () =>
-    !page.isDestroyed() &&
-    (linked
-      ? commandPage(page.getURL(), gpt, prompt)
-      : gpt
-        ? page.getURL() === 'https://chatgpt.com/' ||
-          page.getURL() === command.url
-        : claudePrompt(page.getURL()) === prompt);
+  const expected = prompt + (text ?? '');
+  const matches = () => {
+    if (page.isDestroyed()) return false;
+    const url = page.getURL();
+    if (linked || text)
+      return commandPage(url, gpt, linked ? prompt : undefined);
+    return gpt ? url === command.url : claudePrompt(url) === prompt;
+  };
   const until = Date.now() + WAIT;
   const timer = setTimeout(() => stop(), WAIT);
   timer.unref();
@@ -243,45 +250,24 @@ export function sendChatPrompt(
     if (page.isDestroyed() || Date.now() > until) return stop();
     if (!matches()) return;
     stop();
-    if (linked) {
-      const result = await page
+    if (!linked) {
+      const filled = await page
         .executeJavaScriptInIsolatedWorld(WORLD, [
-          { code: submitPrompt(prompt, gpt, true) },
+          { code: gpt || text ? composerReady(expected, gpt) : ready(prompt) },
         ])
         .catch(() => false);
-      if (result === 'enter' && matches() && page.isFocused()) pressEnter(page);
-      return;
+      if (filled !== true || !matches()) return;
+      if (image) {
+        if (!(await attach(page, image, matches)) || !matches()) return;
+        if (!gpt) return pressEnter(page);
+      }
     }
-    const filled = await page
+    const result = await page
       .executeJavaScriptInIsolatedWorld(WORLD, [
-        { code: gpt ? gptReady(expected) : ready(prompt) },
+        { code: submitPrompt(expected, gpt, linked) },
       ])
       .catch(() => false);
-    if (filled !== true || !matches()) return;
-    if (image && !(await attach(page, image, matches))) return;
-    if (
-      !gpt &&
-      text &&
-      !(await paste(
-        page,
-        new ClipboardItem({
-          'text/plain': new Blob([text], { type: 'text/plain' }),
-        }),
-        false,
-        matches,
-      ))
-    )
-      return;
-    if (!matches()) return;
-    if (gpt) {
-      await page
-        .executeJavaScriptInIsolatedWorld(WORLD, [
-          { code: submitPrompt(expected, true, false) },
-        ])
-        .catch(() => false);
-      return;
-    }
-    pressEnter(page);
+    if (result === 'enter' && matches() && page.isFocused()) pressEnter(page);
   };
   pending.set(page, stop);
   page.on('did-start-navigation', checkDestination);
@@ -303,7 +289,7 @@ async function attach(
   const png = new Blob([new Uint8Array(picture.toPNG())], {
     type: 'image/png',
   });
-  return paste(page, new ClipboardItem({ 'image/png': png }), true, matches);
+  return paste(page, new ClipboardItem({ 'image/png': png }), matches);
 }
 
 // Pastes through the clipboard, for an attachment,
@@ -311,7 +297,6 @@ async function attach(
 async function paste(
   page: WebContents,
   item: ClipboardItem,
-  image: boolean,
   matches: () => boolean,
 ) {
   const run = (code: string) =>
@@ -345,7 +330,7 @@ async function paste(
   if (matches()) {
     page.focus();
     page.paste();
-    done = (await run(uploaded(image ? before : -1))) === true;
+    done = (await run(uploaded(before))) === true;
   }
   // Copied files and other formats Electron can't read can't be put back;
   // then the pasted item stays rather than wiping the clipboard.

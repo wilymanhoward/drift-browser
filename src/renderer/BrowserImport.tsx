@@ -4,6 +4,8 @@ import type {
   BrowserImportSource,
 } from '../shared/browser-import';
 
+import { Toggle } from './Preference';
+
 export default function BrowserImport({
   privateWindow,
 }: {
@@ -128,70 +130,49 @@ export default function BrowserImport({
               )}
             </select>
           </label>
-          <label className="toggle-preference">
-            <input
-              type="checkbox"
-              checked={bookmarks && !!source?.bookmarks}
-              disabled={busy || !source?.bookmarks}
-              onChange={(event) => setBookmarks(event.target.checked)}
-            />
-            <span>
-              Bookmarks
-              <small>
-                Folders are preserved within Drift’s bookmark limits.
-              </small>
-            </span>
-          </label>
-          <label className="toggle-preference">
-            <input
-              type="checkbox"
-              checked={preferences && !!source?.preferences}
-              disabled={busy || !source?.preferences}
-              onChange={(event) => setPreferences(event.target.checked)}
-            />
-            <span>
-              Supported preferences
-              <small>
-                Search engine, light/dark theme and startup behaviour, where
-                available. Browser-specific appearance and shortcuts stay in the
-                source browser.
-              </small>
-            </span>
-          </label>
-          <h3>Extensions</h3>
+          <Toggle
+            label="Bookmarks"
+            hint="Drift keeps folders within its bookmark limits."
+            checked={bookmarks && !!source?.bookmarks}
+            disabled={busy || !source?.bookmarks}
+            onChange={setBookmarks}
+          />
+          <Toggle
+            label="Supported preferences"
+            hint="Import the search engine, light or dark theme and startup behaviour when available. Your shortcuts stay the same."
+            checked={preferences && !!source?.preferences}
+            disabled={busy || !source?.preferences}
+            onChange={setPreferences}
+          />
+          <h2>Extensions</h2>
           <p className="panel-note">
-            Selected Chrome Web Store extensions are downloaded again into
-            Drift. Internet access is required, and each installation asks for
-            permission. Extension settings and sign-ins are not copied; some
-            Chrome APIs are unavailable in Drift.
+            Drift asks before installing each extension from the Chrome Web
+            Store. This requires an internet connection. Extension settings and
+            sign-ins stay in your other browser. Some Chrome APIs are
+            unavailable in Drift.
           </p>
           {source?.extensions.length ? (
             source.extensions.map((extension) => (
-              <div key={extension.id}>
-                <label className="toggle-preference">
-                  <input
-                    type="checkbox"
-                    checked={extensions.includes(extension.id)}
-                    disabled={busy || !extension.compatible}
-                    onChange={(event) =>
-                      setExtensions((current) =>
-                        event.target.checked
-                          ? [...current, extension.id]
-                          : current.filter((id) => id !== extension.id),
-                      )
-                    }
-                  />
-                  <span>
-                    {extension.name}
-                    <small>
-                      {extension.compatible
-                        ? `Detected version ${extension.version}; the store may provide a newer version.`
-                        : 'This extension is not available for import from the Chrome Web Store.'}
-                    </small>
-                  </span>
-                </label>
+              <div className="import-extension" key={extension.id}>
+                <Toggle
+                  label={extension.name}
+                  checked={extensions.includes(extension.id)}
+                  disabled={busy || !extension.compatible}
+                  onChange={(checked) =>
+                    setExtensions((current) =>
+                      checked
+                        ? [...current, extension.id]
+                        : current.filter((id) => id !== extension.id),
+                    )
+                  }
+                  hint={
+                    extension.compatible
+                      ? `Version ${extension.version}. The store may offer a newer version.`
+                      : 'Unavailable from the Chrome Web Store.'
+                  }
+                />
                 {extension.permissions.length > 0 && (
-                  <details>
+                  <details className="panel-note">
                     <summary>Permissions for {extension.name}</summary>
                     <p className="panel-note">
                       {extension.permissions.join(', ')}
@@ -237,7 +218,7 @@ export default function BrowserImport({
         </button>
       </div>
       {result && (
-        <div role="status">
+        <div className="import-result" role="status">
           <p>
             {result.bookmarksAdded} bookmarks added; {result.bookmarksSkipped}{' '}
             duplicates or items over the limit skipped. {result.extensionsAdded}{' '}

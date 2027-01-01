@@ -20,8 +20,8 @@
   --accent-text: #ffffff;
   --error: #d70015;
   --font-sans:
-    'Segoe UI Variable', -apple-system, 'Segoe UI Variable Text', 'Segoe UI',
-    system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable',
+    'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   font: 14px/1.4 var(--font-sans);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -91,7 +91,7 @@ input {
   color: inherit;
 }
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
+  outline: 2px solid var(--highlight);
   outline-offset: 2px;
 }
 .gear {
@@ -104,9 +104,6 @@ input {
   height: 32px;
   border-radius: var(--radius);
   color: var(--muted);
-  transition:
-    background-color 140ms,
-    color 140ms;
 }
 .gear:hover {
   background: var(--glass);
@@ -140,6 +137,10 @@ main {
   font-size: 13px;
   color: var(--muted);
 }
+html[data-background='photo'] :is(.private, #error) {
+  padding: 5px 10px;
+  border-radius: var(--radius);
+}
 html[data-background='photo'] :is(.gear, .tile, .private, #error) {
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   text-shadow: none;
@@ -149,7 +150,7 @@ html[data-background='photo'] .greeting {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface) 89%, transparent);
 }
-form {
+#search {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -160,21 +161,16 @@ form {
     --home-search-bg,
     color-mix(in srgb, var(--surface) 97%, var(--text))
   );
-  box-shadow:
-    0 0 0 1px var(--hairline),
-    var(--shadow-sm);
-  transition: box-shadow 140ms;
+  box-shadow: var(--shadow-sm);
+  outline: 1px solid var(--hairline);
 }
-html[data-background='photo'][data-glass='true'] form {
+html[data-background='photo'][data-glass='true'] #search {
   background: var(--sheen)
     color-mix(in srgb, var(--surface) 60%, var(--glass-strong));
   backdrop-filter: var(--frost, none);
 }
-form:focus-within {
-  box-shadow:
-    var(--rim),
-    0 0 0 2px color-mix(in srgb, var(--highlight) 60%, transparent),
-    var(--shadow-sm);
+#search:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--highlight) 60%, transparent);
 }
 input {
   flex: 1;
@@ -230,9 +226,6 @@ form button {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition:
-    background-color 140ms,
-    color 140ms;
 }
 .actions {
   display: flex;
@@ -260,6 +253,7 @@ html[data-background='photo'] .tile:hover {
   margin-left: auto;
   background: var(--accent);
   color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .actions button:hover {
   background: color-mix(in srgb, var(--accent) 86%, var(--accent-text));
@@ -320,7 +314,6 @@ html[data-background='photo'] .tile:hover {
   padding: 9px 12px;
   border-radius: var(--radius);
   text-decoration: none;
-  transition: background-color 140ms;
 }
 .tile-icon {
   display: grid;
@@ -379,15 +372,25 @@ html[data-background='photo'] .tile:hover {
   body {
     background: var(--surface);
   }
-  html[data-background='photo'][data-glass='true'] form {
+  html[data-background='photo'][data-glass='true'] #search {
     backdrop-filter: none;
     background: var(--home-search-bg, var(--surface));
   }
 }
 @media (forced-colors: active) {
-  form,
+  #search,
   .tile-icon {
     border: 1px solid CanvasText;
+  }
+  #search:focus-within,
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  .query-mirror {
+    display: none;
+  }
+  .query-field.chat input {
+    color: FieldText;
   }
 }
 
@@ -411,7 +414,10 @@ html[data-background='photo'] .tile:hover {
     ) {
     animation: home-arrival var(--enter-time) cubic-bezier(0.33, 1, 0.68, 1);
   }
-  html[data-motion] :is(.tile, .gear, form button) {
+  html[data-motion] #search {
+    transition: outline-color 140ms;
+  }
+  html[data-motion] :is(.tile, .gear, form button, .actions a) {
     transition:
       background-color 140ms,
       color 140ms,

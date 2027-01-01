@@ -975,10 +975,9 @@ aside.collapsed footer > button:last-child {
   margin: 0 8px;
   padding: 0 6px 0 10px;
   border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow:
-    0 0 0 0.5px var(--hairline),
-    var(--shadow-sm);
+  background: var(--sheen) var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-sm);
   font-size: 12px;
 }
 .find-bar > svg {
@@ -987,6 +986,7 @@ aside.collapsed footer > button:last-child {
 }
 .find-bar input {
   flex: 1;
+  min-width: 0;
   height: 28px;
   padding: 0 8px;
   border-radius: var(--radius);
@@ -1001,6 +1001,8 @@ aside.collapsed footer > button:last-child {
   min-width: 55px;
   color: var(--muted);
   white-space: nowrap;
+  padding-inline: 8px;
+  border-right: 1px solid var(--hairline);
 }
 .find-bar button {
   flex-shrink: 0;
@@ -1215,12 +1217,14 @@ aside.collapsed footer > button:last-child {
   flex: 1;
 }
 .command-result[aria-selected='true'] {
-  background: color-mix(in srgb, var(--highlight) 12%, var(--surface));
-  box-shadow: inset 3px 0 var(--highlight);
+  background: color-mix(in srgb, var(--text) 15%, transparent);
   color: var(--text);
 }
 .command-result[aria-selected='true'] > svg {
-  color: var(--highlight);
+  color: inherit;
+}
+.command-result:focus-visible {
+  outline-color: var(--muted);
 }
 .command-result[aria-selected='true'] small {
   white-space: normal;
@@ -1344,7 +1348,7 @@ aside.collapsed footer > button:last-child {
   background: var(--hover);
 }
 .browser-menu button:focus-visible {
-  outline: 2px solid var(--icon-accent);
+  outline: 2px solid var(--muted);
   outline-offset: -2px;
 }
 .browser-menu button:disabled {
@@ -1364,6 +1368,7 @@ aside.collapsed footer > button:last-child {
 }
 .menu-item > svg {
   stroke-width: 1.7;
+  color: var(--muted);
 }
 .menu-item > span {
   overflow: hidden;
@@ -1381,7 +1386,7 @@ aside.collapsed footer > button:last-child {
   color: var(--text);
 }
 .browser-menu .menu-item:is(:hover, :focus-visible):not(:disabled) svg {
-  color: var(--icon-accent);
+  color: inherit;
 }
 .menu-separator {
   height: 1px;
@@ -1468,6 +1473,10 @@ aside.collapsed footer > button:last-child {
   }
 }
 @media (forced-colors: active) {
+  .command-result[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
   .capsule,
   .address,
   .essential,

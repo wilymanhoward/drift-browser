@@ -4,8 +4,40 @@ import {
   parseSettings,
   searchTemplate,
   shortcutKey,
+  shortcutAction,
   themeCSS,
 } from '../src/shared/settings';
+it('supports plus, minus and keypad zoom while respecting custom shortcuts', () => {
+  const plus = {
+    key: '+',
+    code: 'Equal',
+    shift: true,
+    control: true,
+    alt: false,
+    meta: false,
+  };
+  const shortcuts = DEFAULT_SETTINGS.shortcuts;
+  expect(shortcutAction(plus, shortcuts)).toBe('zoom-in');
+  expect(
+    shortcutAction({ ...plus, code: 'NumpadAdd', shift: false }, shortcuts),
+  ).toBe('zoom-in');
+  expect(
+    shortcutAction(
+      { ...plus, key: '-', code: 'NumpadSubtract', shift: false },
+      shortcuts,
+    ),
+  ).toBe('zoom-out');
+  expect(shortcutAction({ ...plus, alt: true }, shortcuts)).toBeUndefined();
+  expect(
+    shortcutAction({ ...plus, control: false }, shortcuts),
+  ).toBeUndefined();
+  expect(
+    shortcutAction(plus, { ...shortcuts, 'zoom-in': 'Ctrl+I' }),
+  ).toBeUndefined();
+  expect(shortcutAction(plus, { ...shortcuts, find: 'Ctrl+Shift+=' })).toBe(
+    'find',
+  );
+});
 it('requires an explicit preference for software graphics', () => {
   const legacy: Partial<typeof DEFAULT_SETTINGS> = { ...DEFAULT_SETTINGS };
   delete legacy.reduceGraphicsMemory;

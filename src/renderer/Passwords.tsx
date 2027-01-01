@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PasswordCommand, PasswordList } from '../shared/passwords';
+import { Toggle } from './Preference';
+
 export default function Passwords() {
   const [list, setList] = useState<PasswordList | null>(null);
   const [error, setError] = useState('');
@@ -23,72 +25,64 @@ export default function Passwords() {
   if (!list) return <p role="status">{error || 'Loading passwords…'}</p>;
   const host = (origin: string) => new URL(origin).host;
   return (
-    <div className="download-list password-list">
+    <div className="settings-card password-list">
+      <h2>Autofill</h2>
       {list.windowsHello !== null && (
-        <label className="toggle-preference">
-          <input
-            type="checkbox"
-            aria-label="Require Windows Hello for autofill"
-            disabled={busy}
-            checked={list.windowsHello}
-            onChange={(e) =>
-              void run({ type: 'windows-hello', enabled: e.target.checked })
-            }
-          />
-          <span>
-            Require Windows Hello for autofill
-            <small>
-              Verify each time you fill a password or change this setting.
-            </small>
-          </span>
-        </label>
+        <Toggle
+          label="Require Windows Hello for autofill"
+          hint="Verify each time you fill a password or change this setting."
+          disabled={busy}
+          checked={list.windowsHello}
+          onChange={(enabled) => void run({ type: 'windows-hello', enabled })}
+        />
       )}
       <p className="panel-note">
-        Drift offers to save passwords when you sign in. Click an empty sign-in
-        field to fill it. Private windows don’t save or fill passwords.
+        Select an empty sign-in field to fill a saved password. Private windows
+        don’t save or fill passwords.
       </p>
+      <h2>Saved passwords</h2>
       {(error || list.error) && (
         <p className="error" role="alert">
           {error || list.error}
         </p>
       )}
       {!list.logins.length && !list.error && !error && (
-        <p className="empty-state" role="status">
+        <p className="panel-note" role="status">
           No saved passwords yet.
         </p>
       )}
       {list.logins.map((login) => (
         <section
           key={login.id}
-          className="download-row"
+          className="preference-row"
           aria-label={`${host(login.origin)} ${login.username}`}
         >
-          <div>
-            <h2>{host(login.origin)}</h2>
-            <p>{login.username || 'No username'}</p>
-          </div>
-          <div className="dialog-actions">
-            <button
-              className="text-button"
-              onClick={() => void run({ type: 'delete', id: login.id })}
-            >
-              Delete
-            </button>
-          </div>
+          <span>
+            {host(login.origin)}
+            <small>{login.username || 'No username'}</small>
+          </span>
+
+          <button
+            className="text-button"
+            disabled={busy}
+            onClick={() => void run({ type: 'delete', id: login.id })}
+          >
+            Delete
+          </button>
         </section>
       ))}
       {list.never.length > 0 && <h2>Never saved</h2>}
       {list.never.map((origin) => (
-        <section key={origin} className="download-row" aria-label={origin}>
-          <h2>{host(origin)}</h2>
-          <div className="dialog-actions">
-            <button
-              className="text-button"
-              onClick={() => void run({ type: 'allow', origin })}
-            >
-              Allow saving again
-            </button>
-          </div>
+        <section key={origin} className="preference-row" aria-label={origin}>
+          <span>{host(origin)}</span>
+
+          <button
+            className="text-button"
+            disabled={busy}
+            onClick={() => void run({ type: 'allow', origin })}
+          >
+            Allow saving again
+          </button>
         </section>
       ))}
     </div>

@@ -1,0 +1,30 @@
+.extension-store {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 4px 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+.extension-store .extension-text {
+  flex: 1 1 200px;
+}
+.extension-store p {
+  margin-bottom: 0;
+  line-height: 1.5;
+}
+.extension-store button {
+  gap: 6px;
+}
+.extension-list summary {
+  cursor: pointer;
+  width: fit-content;
+  margin: 0 4px;
+}
+.extension-list summary:hover {
+  color: var(--text);
+}
+.extension-list details p {
+  margin: 8px 4px 0;
+  overflow-wrap: anywhere;
+}

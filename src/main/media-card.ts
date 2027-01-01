@@ -1,3 +1,4 @@
+import { cardStyle } from './popup-style';
 import { isolatedPreferences } from './web-preferences';
 import { WebContentsView, nativeImage } from 'electron';
 import { readImageBody } from './image-body';
@@ -131,13 +132,11 @@ const PAUSE_ICON = ICON('<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>');
 const CARD_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style id="theme"></style><style>
-*{box-sizing:border-box}
-html,body{margin:0;background:transparent;overflow:hidden}
-body{font:12px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
+${cardStyle}
+body{font-size:12px;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
 body.right{padding:${TOP}px ${NEAR}px ${BOTTOM}px ${FAR}px}
-.card{width:${WIDTH}px;height:${HEIGHT}px;padding:14px 16px 10px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:0 1px 2px #0000001a,0 10px 28px #0000002e;display:grid;grid-template-rows:auto auto auto;align-content:space-between}
-body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
-.card.enter{animation:enter 140ms cubic-bezier(.33,1,.68,1)}
+.card{width:${WIDTH}px;height:${HEIGHT}px;padding:14px 16px 10px;display:grid;grid-template-rows:auto auto auto;align-content:space-between}
+.card.enter{animation:enter var(--popup-duration,0ms) cubic-bezier(.33,1,.68,1)}
 @keyframes enter{from{opacity:0;transform:translateX(-4px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){.card.enter{animation:none}}
 .top{display:flex;gap:12px;align-items:center;min-width:0}
@@ -149,13 +148,13 @@ body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22
 .bar{display:grid;gap:3px}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:12px;margin:0;background:transparent;cursor:pointer;--p:0%}
 input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:1px;background:linear-gradient(to right,var(--text) var(--p),color-mix(in srgb,var(--text) 16%,transparent) var(--p))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;margin-top:-3.5px;border-radius:50%;background:var(--text);transform:scale(0);transition:transform 120ms ease}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;margin-top:-3.5px;border-radius:50%;background:var(--text);transform:scale(0);transition:transform var(--popup-duration,0ms) ease}
 input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb,input[type=range]:focus-visible::-webkit-slider-thumb{transform:scale(1)}
 input[type=range]:disabled{cursor:default}
 input[type=range]:focus{outline:none}
 .time{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;font-variant-numeric:tabular-nums}
 .controls{display:flex;justify-content:center;align-items:center;gap:18px}
-button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--radius);background:transparent;color:var(--text);opacity:.6;cursor:pointer;transition:opacity 120ms}
+button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--radius);background:transparent;color:var(--text);opacity:.6;cursor:pointer;transition:opacity var(--popup-duration,0ms)}
 button:hover{opacity:1}
 button.main{opacity:.9}
 button.main svg{width:20px;height:20px}

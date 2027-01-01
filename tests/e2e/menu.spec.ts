@@ -52,6 +52,8 @@ test('Drift browser menu supports keyboard, zoom, settings and new windows', asy
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await open();
+    const backdrop = page.locator('.page-snapshot');
+    const beforeZoom = await backdrop.getAttribute('src');
     await menu.getByRole('menuitem', { name: 'Zoom in', exact: true }).click();
     await expect
       .poll(
@@ -60,6 +62,14 @@ test('Drift browser menu supports keyboard, zoom, settings and new windows', asy
       )
       .toBeGreaterThan(100);
     await expect(menu).toBeVisible();
+    await expect
+      .poll(async () => (await backdrop.getAttribute('src')) !== beforeZoom)
+      .toBe(true);
+    await expect
+      .poll(() =>
+        backdrop.evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
     await menu
       .getByRole('menuitem', { name: 'Reset zoom', exact: true })
       .click();

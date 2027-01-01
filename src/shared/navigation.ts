@@ -102,7 +102,7 @@ export function resolveInput(
 }
 
 // Only an explicit slash command can request sending a chat message.
-export function chatCommand(input: string, withAttachment = false) {
+export function chatCommand(input: string, attachment?: 'image' | 'page') {
   const match = /^\/(claude|gpt)(?:\s+([\s\S]*))?$/i.exec(input.trim());
   if (!match) return null;
   const gpt = match[1].toLowerCase() === 'gpt';
@@ -115,11 +115,10 @@ export function chatCommand(input: string, withAttachment = false) {
     prompt,
     label: gpt ? 'ChatGPT' : 'Claude',
     host: gpt ? 'chatgpt.com' : 'claude.ai',
-    // ChatGPT can submit q immediately. Wait for any image or page text
-    // to be added in the composer instead of sending the question alone.
+    // Only Claude image uploads still rely on a prefilled question.
     url:
       (gpt ? 'https://chatgpt.com/' : 'https://claude.ai/new') +
-      (prompt && !(gpt && withAttachment)
+      (prompt && (!attachment || (!gpt && attachment === 'image'))
         ? '?q=' + encodeURIComponent(prompt)
         : ''),
   };

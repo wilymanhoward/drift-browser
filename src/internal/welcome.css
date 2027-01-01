@@ -1,17 +1,12 @@
-body {
-  background: light-dark(#faf8f3, #111113);
-}
 .welcome {
   min-height: 100svh;
   text-align: center;
   padding: 36px 24px max(36px, 12vh);
 }
-.welcome form,
-.welcome form:focus-within {
+.welcome form {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 440px);
-  padding: 0;
-  background: none;
-  box-shadow: none;
   gap: 26px;
 }
 .welcome .sun {
@@ -49,13 +44,13 @@ body {
   width: 100%;
   height: 46px;
   padding: 0 15px;
-  background: color-mix(in srgb, var(--surface) 93%, var(--text));
+  background: var(--home-search-bg, var(--input-bg));
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   font-size: 16px;
 }
 #name:focus {
-  border-color: color-mix(in srgb, var(--highlight) 75%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--highlight) 60%, transparent);
 }
 .welcome p {
   color: var(--muted);
@@ -72,6 +67,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-top: 26px;
 }
 .welcome button {
@@ -95,12 +92,13 @@ body {
   color: var(--text);
 }
 .welcome .begin {
-  background: var(--highlight);
-  color: light-dark(#fff, #231810);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .welcome .begin:hover {
-  background: color-mix(in srgb, var(--highlight) 90%, var(--text));
-  color: light-dark(#fff, #231810);
+  background: color-mix(in srgb, var(--accent), #000 12%);
+  color: var(--accent-text);
 }
 .welcome button span {
   font-size: 19px;
@@ -147,9 +145,21 @@ body {
   color: light-dark(#087660, #72d9bf);
 }
 .welcome kbd {
-  font: 500 13px var(--font-sans);
+  font: 500 12px var(--font-sans);
   color: var(--text);
   white-space: nowrap;
+  background: var(--input-bg);
+  border-radius: min(6px, var(--radius));
+  padding: 2px 5px;
+}
+@media (max-width: 350px) {
+  .welcome {
+    padding-inline: 12px;
+  }
+  .examples p {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
 }
 @media (max-height: 710px) {
   .shore {
@@ -160,6 +170,9 @@ body {
   }
 }
 @media (forced-colors: active) {
+  #name:focus {
+    outline-color: Highlight;
+  }
   .welcome button {
     border: 1px solid ButtonText;
   }

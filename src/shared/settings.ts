@@ -324,6 +324,45 @@ export function shortcutKey(input: { key: string; code?: string }): string {
   if (symbol) return symbol;
   return input.key.length === 1 ? input.key.toUpperCase() : input.key;
 }
+export function shortcutAction(
+  input: {
+    key: string;
+    code?: string;
+    control: boolean;
+    meta: boolean;
+    alt: boolean;
+    shift: boolean;
+  },
+  shortcuts: Settings['shortcuts'],
+) {
+  const ctrl = input.control || input.meta;
+  const key = shortcutKey(input);
+  const chord = [
+    ctrl ? 'Ctrl' : '',
+    input.alt ? 'Alt' : '',
+    input.shift ? 'Shift' : '',
+    key,
+  ]
+    .filter(Boolean)
+    .join('+')
+    .toLowerCase();
+  const exact = Object.entries(shortcuts).find(
+    ([, value]) => value.toLowerCase() === chord,
+  );
+  if (exact) return exact[0];
+  // A literal + usually needs Shift. Respect explicit bindings and remaps first.
+  if (!ctrl || input.alt) return;
+  if (
+    (input.key === '+' || input.code === 'NumpadAdd' || key === '=') &&
+    shortcuts['zoom-in'] === DEFAULT_SHORTCUTS['zoom-in']
+  )
+    return 'zoom-in';
+  if (
+    (input.key === '-' || key === '-') &&
+    shortcuts['zoom-out'] === DEFAULT_SHORTCUTS['zoom-out']
+  )
+    return 'zoom-out';
+}
 export function searchTemplate(settings: Settings): string {
   return {
     google: 'https://www.google.com/search?q={query}',
@@ -436,6 +475,7 @@ export function themeCSS(
     '--highlight': ramp[1],
     '--greeting': `linear-gradient(100deg,${ramp[0]},${ramp[1]} 55%,${ramp[2]})`,
     '--radius': `${cornerRadius(settings.radius)}px`,
+    '--popup-duration': settings.visualMode === 'performance' ? '0ms' : '140ms',
     '--control-size': settings.density === 'compact' ? '28px' : '32px',
     '--tab-height': settings.density === 'compact' ? '30px' : '34px',
   };

@@ -974,6 +974,7 @@ async function createWindow(
     )
       tabs.closeOverlay();
     pageTools.action(action);
+    if (action.startsWith('zoom-')) tabs.refreshMenuZoom();
   }
   if (saved)
     settings.value = {

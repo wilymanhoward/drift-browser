@@ -109,7 +109,7 @@ describe('/claude command', () => {
     });
     expect(chatCommand('/gpt')?.prompt).toBe('');
     expect(chatCommand('/gpt')?.url).toBe('https://chatgpt.com/');
-    expect(chatCommand('/gpt A&B?', true)?.url).toBe('https://chatgpt.com/');
+    expect(chatCommand('/gpt A&B?', 'image')?.url).toBe('https://chatgpt.com/');
     expect(chatPrefix(' /gpt hello')).toBe(5);
     for (const text of ['/gptx hello', 'https://chatgpt.com/', 'hello /gpt']) {
       expect(chatCommand(text)).toBeNull();

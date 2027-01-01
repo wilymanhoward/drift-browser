@@ -23,9 +23,8 @@ code{font:13px/18px 'Cascadia Mono',Consolas,monospace;overflow-wrap:anywhere;us
 footer{justify-content:flex-end}
 button{font:500 13px/1.2 'Segoe UI Variable','Segoe UI',system-ui,sans-serif;color:inherit;background:var(--input-bg);border:none;border-radius:var(--radius);min-width:86px;height:33px}
 button:hover{box-shadow:inset 0 0 0 40px var(--hover)}
-button:active{transform:scale(.98)}
-button:focus-visible,code:focus-visible{outline:2px solid color-mix(in srgb,var(--highlight) 68%,transparent);outline-offset:2px}
-#open{background:var(--highlight);color:light-dark(white,#161617);font-weight:600}
+button:focus-visible,code:focus-visible{outline:2px solid var(--muted);outline-offset:2px}
+#open{background:var(--accent);color:var(--accent-text);font-weight:600}
 #close{margin:-5px -6px -5px auto;min-width:28px;height:28px;display:grid;place-items:center;background:none}
 @media(forced-colors:active){main,button{border:1px solid ButtonText}}
 </style></head><body>

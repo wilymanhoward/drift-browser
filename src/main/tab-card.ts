@@ -1,3 +1,4 @@
+import { cardStyle } from './popup-style';
 import { isolatedPreferences } from './web-preferences';
 import { screen, WebContentsView } from 'electron';
 import type { BrowserWindow, WebContents } from 'electron';
@@ -87,13 +88,11 @@ export async function readSnapshot(
 const CARD_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style id="theme"></style><style>
-*{box-sizing:border-box}
-html,body{margin:0;background:transparent;overflow:hidden}
-body{font:12px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:-.005em;color:var(--text);-webkit-font-smoothing:antialiased;font-synthesis:none;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
+${cardStyle}
+body{font-size:12px;padding:${TOP}px ${FAR}px ${BOTTOM}px ${NEAR}px;user-select:none;cursor:default}
 body.right{padding:${TOP}px ${NEAR}px ${BOTTOM}px ${FAR}px}
-.card{width:${WIDTH}px;padding:6px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;overflow:hidden}
-body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
-.card.enter{animation:enter 140ms cubic-bezier(.33,1,.68,1)}
+.card{width:${WIDTH}px;padding:6px;overflow:hidden}
+.card.enter{animation:enter var(--popup-duration,0ms) cubic-bezier(.33,1,.68,1)}
 body.right .card.enter{animation-name:enter-right}
 @keyframes enter{from{opacity:0;transform:translateX(-4px) scale(.98)}}
 @keyframes enter-right{from{opacity:0;transform:translateX(4px) scale(.98)}}

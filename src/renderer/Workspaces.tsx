@@ -239,7 +239,7 @@ export default function Workspaces({ state }: { state: BrowserState }) {
               Cancel
             </button>
             <button
-              className="text-button space-save"
+              className="text-button primary"
               disabled={!draft.name.trim() || !draft.icon.trim()}
             >
               {draft.id ? 'Save workspace' : 'Create workspace'}

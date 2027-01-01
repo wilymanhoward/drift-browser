@@ -166,13 +166,6 @@
   justify-content: flex-end;
   flex-wrap: wrap;
 }
-.space-save:not(:disabled) {
-  background: var(--text);
-  color: var(--surface);
-}
-.space-save:hover {
-  opacity: 0.85;
-}
 .space-danger {
   color: var(--error);
   gap: 6px;

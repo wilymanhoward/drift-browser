@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
-import { Puzzle } from 'lucide-react';
+import { ArrowUpRight, Puzzle } from 'lucide-react';
+import './extensions.css';
 import type { BrowserState } from '../shared/browser';
 import type { ExtensionCommand } from '../shared/extensions';
 
@@ -188,23 +189,28 @@ export function ExtensionsPanel({ state }: { state: BrowserState }) {
   const { extensions } = state.extensions;
   return (
     <div className="extension-list">
-      <div className="dialog-actions">
+      <div className="extension-store">
+        <div className="extension-text">
+          <h2>
+            {extensions.length ? 'Installed extensions' : 'No extensions yet'}
+          </h2>
+          <p>
+            {extensions.length
+              ? `${extensions.length} installed in this profile`
+              : 'Choose “Add to Chrome” in the store to install an extension in Drift.'}
+          </p>
+        </div>
         <button
-          className="text-button primary"
+          className="text-button"
           onClick={() => void run({ type: 'store' })}
         >
-          Get extensions from the Chrome Web Store
+          Chrome Web Store
+          <ArrowUpRight size={14} aria-hidden="true" />
         </button>
       </div>
       {(error || state.extensions.error) && (
         <p className="error" role="alert">
           {error || state.extensions.error}
-        </p>
-      )}
-      {!extensions.length && (
-        <p role="status" className="panel-note">
-          No extensions yet. Open the Chrome Web Store and choose Add to Chrome
-          on any extension to install it in Drift.
         </p>
       )}
       {extensions.map((extension) => (
@@ -257,12 +263,15 @@ export function ExtensionsPanel({ state }: { state: BrowserState }) {
           </div>
         </section>
       ))}
-      <p className="panel-note">
-        Drift runs Chrome extensions through Electron, which lacks some Chrome
-        features. Ad blockers built on declarativeNetRequest (such as uBlock
-        Origin Lite) and extensions that need sync, identity sign-in or keyboard
-        shortcuts won’t fully work. Drift’s own Shields already block ads.
-      </p>
+      <details className="panel-note">
+        <summary>Which extensions work in Drift?</summary>
+        <p>
+          Extensions that rely on Chrome sync, identity sign-in, keyboard
+          shortcuts or declarativeNetRequest may have limited functionality.
+          This includes ad blockers such as uBlock Origin Lite. Drift’s Shields
+          block ads by default.
+        </p>
+      </details>
     </div>
   );
 }

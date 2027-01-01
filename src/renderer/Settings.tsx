@@ -2,7 +2,7 @@ import './settings.css';
 import { DownloadHistory } from './Downloads';
 import type { DownloadList } from './useDownloads';
 import { memo, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Field, Toggle } from './Preference';
 import {
   Settings as GeneralIcon,
   Paintbrush,
@@ -26,6 +26,7 @@ import ColorPicker from './ColorPicker';
 import './dropdowns.css';
 import {
   HIGHLIGHTS,
+  DEFAULT_SHORTCUTS,
   APPEARANCE_DEFAULTS,
   PAGE_ZOOM_LEVELS,
 } from '../shared/settings';
@@ -36,6 +37,33 @@ import Passwords from './Passwords';
 import BrowserImport from './BrowserImport';
 import DefaultBrowser from './DefaultBrowser';
 import Updates from './Updates';
+
+const shortcutLabels: Record<string, string> = {
+  'open-command': 'Search or enter an address',
+  'reopen-tab': 'Reopen closed tab',
+  compact: 'Toggle compact mode',
+  split: 'Toggle split view',
+  devtools: 'Developer tools',
+  find: 'Find in page',
+  print: 'Print page',
+  'zoom-reset': 'Reset zoom',
+  fullscreen: 'Toggle fullscreen',
+};
+
+function shortcutGroup(key: string) {
+  if (key.startsWith('workspace-')) return 'Workspaces';
+  if (key.endsWith('-tab')) return 'Tabs';
+  if (key.startsWith('zoom-') || ['print', 'find', 'devtools'].includes(key))
+    return 'Page tools';
+  if (['toggle-sidebar', 'compact', 'split', 'fullscreen'].includes(key))
+    return 'Layout';
+  return 'Navigation';
+}
+
+const shortcutGroups: Record<string, string[]> = {};
+for (const key of Object.keys(DEFAULT_SHORTCUTS)) {
+  (shortcutGroups[shortcutGroup(key)] ??= []).push(key);
+}
 
 const driftMark =
   'M2 34a30 30 0 1 1 60 0C33 21 35 46 2 34M3 39C35 51 35 27 61 39A30 30 0 0 1 3 39';
@@ -93,25 +121,6 @@ const WallpaperPreview = memo(function WallpaperPreview({
   );
 });
 
-function Field({
-  label,
-  children,
-  hint,
-}: {
-  label: string;
-  children: ReactNode;
-  hint?: string;
-}) {
-  return (
-    <label className="preference-row">
-      <span>
-        <span className="preference-label">{label}</span>
-        {hint && <small>{hint}</small>}
-      </span>
-      {children}
-    </label>
-  );
-}
 function ProfileName() {
   const [name, setName] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
@@ -375,18 +384,12 @@ export default function Settings({
     label: string,
     hint?: string,
   ) => (
-    <label className="toggle-preference">
-      <input
-        type="checkbox"
-        aria-label={label}
-        checked={draft[key]}
-        onChange={(e) => void update({ [key]: e.target.checked })}
-      />
-      <span>
-        {label}
-        {hint && <small>{hint}</small>}
-      </span>
-    </label>
+    <Toggle
+      label={label}
+      hint={hint}
+      checked={draft[key]}
+      onChange={(checked) => void update({ [key]: checked })}
+    />
   );
   const sections = [
     {
@@ -826,11 +829,7 @@ export default function Settings({
       icon: Shield,
       keywords:
         'privacy security shields ads trackers fingerprint cookies https dns cloudflare quad9 permissions clear data private window',
-      body: (
-        <div className="settings-card">
-          <Shields />
-        </div>
-      ),
+      body: <Shields />,
     },
     {
       id: 'passwords',
@@ -863,27 +862,45 @@ export default function Settings({
             Use Ctrl, Alt, Shift, letters, digits, comma, =, -, Tab, or F1–F12.
             Bindings must be unique.
           </p>
-          {Object.entries(draft.shortcuts).map(([key, value]) => (
-            <Field
-              key={key}
-              label={key[0].toUpperCase() + key.slice(1).replaceAll('-', ' ')}
+          {Object.entries(shortcutGroups).map(([group, bindings]) => (
+            <div
+              className="settings-card settings-fields shortcut-group"
+              key={group}
             >
-              <input
-                aria-label={`Shortcut ${key}`}
-                value={value}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    shortcuts: { ...draft.shortcuts, [key]: e.target.value },
-                  })
-                }
-                onBlur={() =>
-                  void update({
-                    shortcuts: { ...saved.current.shortcuts, [key]: value },
-                  })
-                }
-              />
-            </Field>
+              <h2>{group}</h2>
+              {bindings.map((key) => (
+                <Field
+                  key={key}
+                  label={
+                    shortcutLabels[key] ??
+                    key[0].toUpperCase() + key.slice(1).replaceAll('-', ' ')
+                  }
+                >
+                  <input
+                    spellCheck={false}
+                    aria-label={`Shortcut ${key}`}
+                    value={draft.shortcuts[key]}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        shortcuts: {
+                          ...draft.shortcuts,
+                          [key]: e.target.value,
+                        },
+                      })
+                    }
+                    onBlur={() =>
+                      void update({
+                        shortcuts: {
+                          ...saved.current.shortcuts,
+                          [key]: draft.shortcuts[key],
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              ))}
+            </div>
           ))}
         </div>
       ),
@@ -967,7 +984,9 @@ export default function Settings({
             </button>
           </div>
           {state.url === SETTINGS_URL && (
-            <p>Switch to a browsing tab to use page zoom, find, or print.</p>
+            <p className="panel-note">
+              Switch to a browsing tab to use page zoom, find, or print.
+            </p>
           )}
         </div>
       ),

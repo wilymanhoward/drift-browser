@@ -1,3 +1,4 @@
+import { floatingStyle, closeButton } from './popup-style';
 import { isolatedPreferences } from './web-preferences';
 import { WebContentsView } from 'electron';
 import type { BrowserWindow, Rectangle } from 'electron';
@@ -13,22 +14,14 @@ const PAD = 14;
 const NOTICE_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style id="theme"></style><style>
-*{box-sizing:border-box}
-html,body{margin:0;background:transparent;overflow:hidden}
-body{font:13px/1.35 'Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${PAD}px}
-.card{width:${WIDTH}px;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;animation:enter .16s ease-out}
-body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
-@keyframes enter{from{opacity:0;transform:translateY(-4px) scale(.98)}}
-@media (prefers-reduced-motion:reduce){.card{animation:none}}
+${floatingStyle}
+body{padding:${PAD}px}
+.card{width:${WIDTH}px;padding:8px 8px 8px 14px}
+.card{display:flex;align-items:center;gap:10px}
+.action{flex:none}
 .text{flex:1;min-width:0;overflow-wrap:anywhere}
-button{font:inherit;color:inherit;border:0;margin:0;cursor:default;background:transparent}
-button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:-2px}
-.action{flex:none;min-height:30px;padding:5px 12px;border-radius:var(--radius);background:var(--input-bg);font-weight:500}
-.action:hover{background:color-mix(in srgb,var(--input-bg),var(--text) 6%)}
-.close{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radius);color:var(--muted)}
-.close:hover{background:var(--hover);color:var(--text)}
 </style></head><body><div class="card" role="status">
-<span class="text" id="text"></span><button class="action" id="action"></button><button class="close" id="close" aria-label="Close">✕</button>
+<span class="text" id="text"></span><button class="action text-button" id="action"></button>${closeButton}
 </div><script>
 let pick = null, timer = 0, wait = 4000;
 const choose = (value) => { clearTimeout(timer); const done = pick; pick = null; if (done) done(value); };

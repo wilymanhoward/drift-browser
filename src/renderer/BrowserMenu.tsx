@@ -191,6 +191,7 @@ export default function BrowserMenu({
           <button
             role="menuitem"
             aria-label="Zoom out"
+            title={`Zoom out (${state.settings.shortcuts['zoom-out']})`}
             disabled={state.url === SETTINGS_URL || state.zoomPercent <= 25}
             onClick={() => void run('zoom-out', true)}
           >
@@ -199,6 +200,7 @@ export default function BrowserMenu({
           <button
             role="menuitem"
             aria-label="Reset zoom"
+            title={`Reset zoom (${state.settings.shortcuts['zoom-reset']})`}
             disabled={state.url === SETTINGS_URL}
             onClick={() => void run('zoom-reset', true)}
           >
@@ -207,6 +209,7 @@ export default function BrowserMenu({
           <button
             role="menuitem"
             aria-label="Zoom in"
+            title={`Zoom in (${state.settings.shortcuts['zoom-in'] === 'Ctrl+=' ? 'Ctrl++' : state.settings.shortcuts['zoom-in']})`}
             disabled={state.url === SETTINGS_URL || state.zoomPercent >= 300}
             onClick={() => void run('zoom-in', true)}
           >

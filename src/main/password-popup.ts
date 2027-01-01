@@ -1,3 +1,4 @@
+import { floatingStyle } from './popup-style';
 import { isolatedPreferences } from './web-preferences';
 import { WebContentsView } from 'electron';
 import type { BrowserWindow, WebContents } from 'electron';
@@ -12,18 +13,11 @@ const PAD = 14;
 const POPUP_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style id="theme"></style><style>
-*{box-sizing:border-box}
-html,body{margin:0;background:transparent;overflow:hidden}
-body{font:13px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;letter-spacing:-.005em;color:var(--text);-webkit-font-smoothing:antialiased;font-synthesis:none;padding:${PAD}px;user-select:none;cursor:default}
-.card{width:${WIDTH}px;padding:6px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;animation:enter 140ms cubic-bezier(.33,1,.68,1)}
-body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
-@keyframes enter{from{opacity:0;transform:translateY(-4px) scale(.98)}}
-@media (prefers-reduced-motion:reduce){.card{animation:none}}
-.head{display:flex;align-items:center;gap:6px;padding:4px 6px 6px;color:var(--muted);font-size:11px;font-weight:500}
-.head svg{flex:none;color:var(--icon-accent)}
+${floatingStyle}
+body{padding:${PAD}px}
+.card{width:${WIDTH}px;padding:6px}
+.head{padding:4px 6px 6px;color:var(--muted);font-size:12px;font-weight:500}
 .head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button{font:inherit;color:inherit;border:0;margin:0;cursor:default}
-button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:-2px}
 .row{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border-radius:var(--radius);background:transparent;text-align:left}
 .row:hover,.row:focus-visible{background:var(--hover)}
 .avatar{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:50%;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--icon-accent);font-size:12px;font-weight:700;text-transform:uppercase}
@@ -34,13 +28,8 @@ button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 75%,trans
 .title{font-size:14px;font-weight:600}
 .site{color:var(--muted);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .login{display:flex;align-items:center;gap:10px;padding:8px;border-radius:var(--radius);background:var(--input-bg)}
-.actions{display:flex;align-items:center;gap:8px}
 .actions .never{border-radius:var(--radius);margin-right:auto;padding:5px 4px;background:transparent;color:var(--muted);font-size:12px}
 .actions .never:hover{color:var(--text)}
-.text-button{min-height:30px;padding:5px 12px;border-radius:var(--radius);background:var(--input-bg);font-weight:500;white-space:nowrap}
-.text-button:hover{background:color-mix(in srgb,var(--input-bg),var(--text) 6%)}
-.primary{padding:5px 14px;background:var(--accent);color:var(--accent-text);font-weight:600}
-.primary:hover{background:color-mix(in srgb,var(--accent),#000 12%)}
 </style></head><body class="fill"><div class="card" id="card"></div><script>
 const KEY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>';
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };

@@ -28,26 +28,6 @@
   background: color-mix(in srgb, var(--error) 10%, transparent);
   overflow-wrap: anywhere;
 }
-.download-row {
-  padding: 12px 4px;
-  border-bottom: 0.5px solid var(--hairline);
-}
-.download-row h2 {
-  margin-bottom: 2px;
-  font-size: 13px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.download-row p {
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.download-row progress {
-  width: 100%;
-  accent-color: var(--highlight);
-}
 .settings-shell {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
@@ -172,9 +152,7 @@
   margin: 0 auto 40px;
 }
 .settings-section > h2,
-.settings-card > h2,
-.password-list > h2,
-.browser-import h3 {
+.settings-card > h2 {
   margin: 24px 0 4px;
   font-size: 15px;
   font-weight: 600;
@@ -259,6 +237,26 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
+.privacy-settings {
+  overflow-wrap: anywhere;
+}
+.privacy-settings summary,
+.browser-import summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.privacy-settings summary:hover,
+.browser-import summary:hover {
+  color: var(--text);
+}
+.privacy-settings details p,
+.privacy-settings .connection-warning button {
+  margin-top: 8px;
+}
+.privacy-settings .text-button {
+  white-space: normal;
+  justify-self: start;
+}
 .browser-import .button-row {
   display: flex;
   flex-wrap: wrap;
@@ -268,8 +266,27 @@
 .browser-import p {
   overflow-wrap: anywhere;
 }
+.import-extension {
+  border-bottom: 1px solid var(--hairline);
+}
+.import-extension .toggle-preference {
+  border-bottom: none;
+}
 .browser-import details {
-  margin: 4px 0 12px;
+  margin-bottom: 12px;
+}
+.browser-import details p {
+  margin-top: 6px;
+}
+.import-result {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  line-height: 1.5;
+}
+.import-result ul {
+  padding-left: 16px;
+  margin-top: 6px;
 }
 .settings-fields .preference-row,
 .settings-fields .toggle-preference {
@@ -330,10 +347,19 @@
   font-variant-numeric: tabular-nums;
 }
 .settings-fields [data-search-match] {
-  background: color-mix(in srgb, var(--highlight) 9%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   border-radius: var(--radius);
-  box-shadow: inset 2px 0 var(--highlight);
   padding-inline: 10px;
+}
+@media (forced-colors: active) {
+  .settings-fields [data-search-match] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+.toggle-preference input:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .toggle-preference input {
   appearance: none;
@@ -433,6 +459,15 @@
   outline: 2px solid var(--highlight);
   outline-offset: 2px;
 }
+.shortcut-group + .shortcut-group {
+  margin-top: 24px;
+}
+.shortcut-group input {
+  font:
+    12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
 .browser-tool-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -451,31 +486,9 @@
 .browser-tool-actions button[aria-pressed='true'] {
   background: var(--hover);
 }
-.password-list .download-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-inline: 0;
-}
-.password-list .download-row p {
-  margin: 0;
+.password-list .preference-row > span,
+.browser-import {
   overflow-wrap: anywhere;
-}
-.download-list .download-row:last-child {
-  border-bottom: 0;
-}
-.download-list .download-row progress {
-  display: block;
-  height: 6px;
-  margin-bottom: 10px;
-}
-.download-list .dialog-actions {
-  gap: 6px;
-}
-.download-list .text-button {
-  font-size: 12px;
 }
 .zoom-tools {
   display: flex;

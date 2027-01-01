@@ -42,7 +42,7 @@ import type { SavedSession, SavedTab } from './session';
 import type { SiteIcons } from './site-icons';
 import type { Essentials } from './essentials';
 import { PAGE_ACTIONS } from '../shared/page-tools';
-import { cornerRadius, shortcutKey } from '../shared/settings';
+import { cornerRadius, shortcutAction } from '../shared/settings';
 import type { PageAction } from '../shared/page-tools';
 import {
   isPageURL,
@@ -1605,7 +1605,7 @@ export class TabManager {
     }
   }
   askChat(input: string, image?: Uint8Array) {
-    const command = chatCommand(input, !!image);
+    const command = chatCommand(input, image ? 'image' : undefined);
     if (!command) return false;
     if (command.prompt || image)
       sendChatPrompt(this.active.view.webContents, command, image);
@@ -1615,7 +1615,7 @@ export class TabManager {
   async askChatAboutPage(input: string) {
     const page = this.active.view.webContents;
     const source = page.getURL();
-    const asked = chatCommand(input, true);
+    const asked = chatCommand(input, 'page');
     if (!asked || !isWebURL(source)) return false;
     const text = await readPage(page);
     if (
@@ -1630,7 +1630,7 @@ export class TabManager {
       ? asked
       : chatCommand(
           (asked.gpt ? '/gpt' : '/claude') + ' Summarize this page.',
-          true,
+          'page',
         )!;
     const tab = this.create(command.url);
     sendChatPrompt(tab.view.webContents, command, undefined, text);
@@ -1832,7 +1832,25 @@ export class TabManager {
     });
     this.emit();
   }
+  private zoomPreview?: ReturnType<typeof setTimeout>;
+  refreshMenuZoom() {
+    if (this.overlay !== 'menu' || this.active.state.url === SETTINGS_URL)
+      return;
+    // The menu covers a captured page. Coalesce repeated keys and let Chromium
+    // lay out the new viewport before replacing that image.
+    clearTimeout(this.zoomPreview);
+    const version = this.overlayVersion;
+    this.zoomPreview = setTimeout(() => {
+      if (
+        !this.disposed &&
+        version === this.overlayVersion &&
+        this.overlay === 'menu'
+      )
+        void this.openOverlay('menu');
+    }, 100);
+  }
   closeOverlay() {
+    clearTimeout(this.zoomPreview);
     ++this.overlayVersion;
     this.overlay = null;
     this.select(this.activeId);
@@ -2327,17 +2345,10 @@ export class TabManager {
       return true;
     }
     if (input.type === 'keyDown') {
-      const chord = [
-        input.control || input.meta ? 'Ctrl' : '',
-        input.alt ? 'Alt' : '',
-        input.shift ? 'Shift' : '',
-        shortcutKey(input),
-      ]
-        .filter(Boolean)
-        .join('+');
-      const binding = Object.entries(
+      const binding = shortcutAction(
+        input,
         this.environment.settings().shortcuts,
-      ).find(([, value]) => value.toLowerCase() === chord.toLowerCase())?.[0];
+      );
       if (PAGE_ACTIONS.includes(binding as PageAction)) {
         this.environment.pageAction(binding as PageAction);
         return true;
@@ -2527,6 +2538,7 @@ export class TabManager {
   }
   dispose() {
     this.disposed = true;
+    clearTimeout(this.zoomPreview);
     clearInterval(this.sleepTimer);
     clearInterval(this.cursorTimer);
     clearInterval(this.slideTimer);

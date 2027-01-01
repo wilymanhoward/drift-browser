@@ -1,3 +1,4 @@
+import { floatingStyle, closeButton } from './popup-style';
 import { isolatedPreferences } from './web-preferences';
 import { WebContentsView } from 'electron';
 import type { BrowserWindow, Rectangle } from 'electron';
@@ -13,30 +14,21 @@ const PAD = 14;
 const POPUP_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style id="theme"></style><style>
-*{box-sizing:border-box}
-html,body{margin:0;background:transparent;overflow:hidden}
-body{font:13px/1.35 'Segoe UI Variable','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;padding:${PAD}px}
-.card{width:${WIDTH}px;padding:12px;border-radius:var(--radius);background:var(--surface);border:.5px solid var(--hairline);box-shadow:inset 0 .5px 0 var(--glass-edge),0 1px 2px #0000001a,0 8px 22px #241f172e;animation:enter .16s ease-out}
-body.dark .card{box-shadow:inset 0 .5px 0 #ffffff1a,0 1px 2px #00000066,0 8px 22px #0000008c}
-@keyframes enter{from{opacity:0;transform:translateY(-4px) scale(.98)}}
-@media (prefers-reduced-motion:reduce){.card{animation:none}}
-.head{display:flex;align-items:flex-start;gap:8px}
-.head svg{flex:none;margin-top:1px;color:var(--highlight)}
+${floatingStyle}
+body{padding:${PAD}px}
+.card{width:${WIDTH}px;padding:12px}
+.head{align-items:flex-start}
+.head>svg{margin-top:1px}
+.close{margin:-4px -4px 0 0}
+.actions{margin-top:12px}
 .text{flex:1;display:grid;gap:2px}
 .title{font-weight:600}
 .detail{color:var(--muted);font-size:12px}
-button{font:inherit;color:inherit;border:0;margin:0;cursor:default;background:transparent}
-button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:2px}
-.close{display:grid;place-items:center;width:24px;height:24px;margin:-4px -4px 0 0;border-radius:var(--radius);color:var(--muted)}
-.close:hover{background:var(--hover);color:var(--text)}
-.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-.text-button{min-height:30px;padding:5px 12px;border-radius:var(--radius);background:var(--input-bg);font-weight:500}
-.text-button:hover{background:color-mix(in srgb,var(--input-bg),var(--text) 6%)}
 </style></head><body><div class="card" role="dialog" aria-labelledby="title">
 <div class="head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
 <div class="text"><span class="title" id="title">Restore tabs?</span><span class="detail" id="detail"></span></div>
-<button class="close" id="close" aria-label="Close">✕</button></div>
-<div class="actions"><button class="text-button" id="dismiss">Not now</button><button class="text-button" id="restore">Restore</button></div>
+${closeButton}</div>
+<div class="actions"><button class="text-button" id="dismiss">Not now</button><button class="text-button primary" id="restore">Restore</button></div>
 </div><script>
 let pick = null, timer = 0;
 const choose = (value) => { clearTimeout(timer); const done = pick; pick = null; if (done) done(value); };

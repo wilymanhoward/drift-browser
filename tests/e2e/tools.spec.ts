@@ -25,6 +25,41 @@ test('find, per-site zoom, print dispatch, menus, fullscreen, and accessible chr
   try {
     let chrome = await chromeWindow(app);
     await chrome.evaluate((url) => window.drift.navigate(url), origin + '/one');
+    const article = app.windows().find((p) => p.url() === origin + '/one')!;
+    const viewport = () => article.evaluate(() => window.innerWidth);
+    const width = await viewport();
+    for (const [keyCode, shift, percent] of [
+      ['+', true, 110],
+      ['-', false, 100],
+      ['=', false, 110],
+      ['0', false, 100],
+    ] as const) {
+      await app.evaluate(
+        ({ webContents }, { url, keyCode, shift }) => {
+          const page = webContents
+            .getAllWebContents()
+            .find((p) => p.getURL() === url)!;
+          page.focus();
+          const modifiers: Electron.KeyboardInputEvent['modifiers'] = shift
+            ? ['control', 'shift']
+            : ['control'];
+          page.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+          page.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+        },
+        { url: article.url(), keyCode, shift },
+      );
+      await expect
+        .poll(
+          async () =>
+            (await chrome.evaluate(() => window.drift.getState())).zoomPercent,
+        )
+        .toBe(percent);
+      await expect
+        .poll(async () =>
+          Math.abs((await viewport()) - (width * 100) / percent),
+        )
+        .toBeLessThan(2);
+    }
     await app.evaluate(({ BrowserWindow }) => {
       const p = BrowserWindow.getAllWindows()[0].webContents;
       p.sendInputEvent({
