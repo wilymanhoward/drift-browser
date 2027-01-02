@@ -86,6 +86,23 @@ export class PageTools {
     const { on, off } = listeners(page);
     on('did-navigate', () => this.applyZoom(page));
     on('did-navigate-in-page', () => this.applyZoom(page));
+    // Chromium emits this only for wheel zoom requests it did not hand to
+    // the site. The pointer can be over the unfocused pane in split view.
+    on('zoom-changed', (_event, direction) => {
+      if (page.isDestroyed() || page.getURL() === SETTINGS_URL) return;
+      this.zoomPage(page, direction === 'in' ? 'zoom-in' : 'zoom-out');
+    });
+    on('ipc-message', (event, channel, direction) => {
+      if (
+        channel !== 'drift:control-wheel' ||
+        page.isDestroyed() ||
+        event.senderFrame !== page.mainFrame ||
+        !isWebURL(page.getURL()) ||
+        (direction !== 'in' && direction !== 'out')
+      )
+        return;
+      this.zoomPage(page, direction === 'in' ? 'zoom-in' : 'zoom-out');
+    });
     on('found-in-page', (_event, result) => {
       if (
         this.target === page &&
@@ -262,41 +279,51 @@ export class PageTools {
     else if (action === 'translate') this.translate(page);
     else if (action === 'fullscreen')
       this.win.setFullScreen(!this.win.isFullScreen());
-    else {
-      const origin = zoomOrigin(page.getURL());
-      const factor =
-        action === 'zoom-reset'
-          ? origin
-            ? this.defaultZoom
-            : 1
-          : Math.max(
-              0.25,
-              Math.min(
-                3,
-                Math.round(
-                  (page.getZoomFactor() + (action === 'zoom-in' ? 0.1 : -0.1)) *
-                    100,
-                ) / 100,
-              ),
-            );
-      if (origin) {
-        const next = { ...this.zoom.values, [origin]: factor };
-        if (factor === this.defaultZoom) delete next[origin];
-        const keys = Object.keys(next);
-        if (keys.length > 2000) delete next[keys[0]];
-        if (this.zoom.store) this.zoom.store.set('zoom', next);
-        this.zoom.values = next;
-        for (const view of this.win.contentView.children) {
-          const target = (view as Electron.WebContentsView).webContents;
-          if (
-            target &&
-            !target.isDestroyed() &&
-            zoomOrigin(target.getURL()) === origin
-          )
-            target.setZoomFactor(factor);
-        }
-      } else page.setZoomFactor(factor);
-      this.changed();
-    }
+    else this.zoomPage(page, action);
+  }
+  private zoomPage(
+    page: WebContents,
+    action: 'zoom-in' | 'zoom-out' | 'zoom-reset',
+  ) {
+    const origin = zoomOrigin(page.getURL());
+    const previous = page.getZoomFactor();
+    const factor =
+      action === 'zoom-reset'
+        ? origin
+          ? this.defaultZoom
+          : 1
+        : Math.max(
+            0.25,
+            Math.min(
+              3,
+              Math.round(
+                (previous + (action === 'zoom-in' ? 0.1 : -0.1)) * 100,
+              ) / 100,
+            ),
+          );
+    // Keep scrolling beyond either limit from rewriting the profile.
+    if (action !== 'zoom-reset' && Math.abs(factor - previous) < 1e-6) return;
+    if (origin) {
+      const next = { ...this.zoom.values, [origin]: factor };
+      if (factor === this.defaultZoom) delete next[origin];
+      const keys = Object.keys(next);
+      if (keys.length > 2000) delete next[keys[0]];
+      try {
+        this.zoom.store?.set('zoom', next);
+      } catch {
+        this.zoom.error = 'Page zoom changed but could not be saved.';
+      }
+      this.zoom.values = next;
+      for (const view of this.win.contentView.children) {
+        const target = (view as Electron.WebContentsView).webContents;
+        if (
+          target &&
+          !target.isDestroyed() &&
+          zoomOrigin(target.getURL()) === origin
+        )
+          target.setZoomFactor(factor);
+      }
+    } else page.setZoomFactor(factor);
+    this.changed();
   }
 }

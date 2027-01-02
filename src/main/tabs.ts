@@ -711,9 +711,12 @@ export class TabManager {
       webPreferences: {
         ...browsingPreferences,
         partition: this.environment.partition,
-        ...(previewSourceId && {
-          preload: path.join(__dirname, '../preload/preview.cjs'),
-        }),
+        preload: path.join(
+          __dirname,
+          previewSourceId
+            ? '../preload/preview.cjs'
+            : '../preload/gestures.cjs',
+        ),
       },
     });
     const tab = {
@@ -762,6 +765,15 @@ export class TabManager {
       | { controller: AbortController; urls: string[]; origin: string }
       | undefined;
     const untrack = this.environment.track(page, adopted);
+    // Electron disables pinch by default. Enable it on each web document,
+    // including after a renderer swap. Visual zoom stays separate from the
+    // saved per-site page zoom and pinching back stops at the normal viewport.
+    on('dom-ready', () => {
+      if (!isWebURL(page.getURL())) return;
+      void page.setVisualZoomLevelLimits(1, 4).catch(() => {
+        // The frame may have navigated or closed while the IPC was in flight.
+      });
+    });
     // A page can close itself (window.close() after a sign-in); its tab goes too.
     on('destroyed', () => {
       faviconRequest?.controller.abort();
@@ -773,6 +785,22 @@ export class TabManager {
         this.tabs.includes(tab)
       )
         this.close(tab.state.id);
+    });
+    on('ipc-message', (event, channel, direction) => {
+      if (
+        channel !== 'drift:history-swipe' ||
+        this.disposed ||
+        this.overlay ||
+        !tab.view.getVisible() ||
+        page.isDestroyed() ||
+        event.senderFrame !== page.mainFrame ||
+        !isWebURL(page.getURL())
+      )
+        return;
+      const history = page.navigationHistory;
+      if (direction === 'back' && history.canGoBack()) history.goBack();
+      else if (direction === 'forward' && history.canGoForward())
+        history.goForward();
     });
     if (tab.previewSourceId) {
       on('dom-ready', () => this.updatePreviewControl(tab));
