@@ -238,7 +238,14 @@ export function sameTabList(
   }
   return true;
 }
+export type PilotCommand = 'status' | 'start' | 'stop' | 'copy';
+export interface PilotStatus {
+  running: boolean;
+  expiresAt: number | null;
+  url: string | null;
+}
 export interface DriftAPI {
+  pilot(command: PilotCommand): Promise<PilotStatus>;
   update(command: 'status' | 'check' | 'install'): Promise<UpdateStatus>;
   defaultBrowser(
     command: 'status' | 'open-settings',

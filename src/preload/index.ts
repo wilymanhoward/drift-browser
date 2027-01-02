@@ -3,6 +3,7 @@ import { injectBrowserAction } from 'electron-chrome-extensions/browser-action';
 import type { BrowserUpdate, DriftAPI } from '../shared/browser';
 
 const api: DriftAPI = {
+  pilot: (command) => ipcRenderer.invoke('drift:pilot', command),
   update: (command) => ipcRenderer.invoke('drift:update', command),
   defaultBrowser: (command) =>
     ipcRenderer.invoke('drift:default-browser', command),

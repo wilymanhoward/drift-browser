@@ -1,7 +1,7 @@
 import './settings.css';
 import { DownloadHistory } from './Downloads';
 import type { DownloadList } from './useDownloads';
-import { memo, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { Field, Toggle } from './Preference';
 import {
   Settings as GeneralIcon,
@@ -13,6 +13,7 @@ import {
   Search,
   Shield,
   KeyRound,
+  Compass,
   UserRound,
   Keyboard,
   Code2,
@@ -37,6 +38,8 @@ import Passwords from './Passwords';
 import BrowserImport from './BrowserImport';
 import DefaultBrowser from './DefaultBrowser';
 import Updates from './Updates';
+
+const Pilot = lazy(() => import('./Pilot'));
 
 const shortcutLabels: Record<string, string> = {
   'open-command': 'Search or enter an address',
@@ -849,6 +852,20 @@ export default function Settings({
             <Passwords />
           )}
         </div>
+      ),
+    },
+    {
+      id: 'pilot',
+      label: 'Drift Pilot',
+      icon: Compass,
+      keywords:
+        'ai agent claude chatgpt mcp browser control permissions local server session config',
+      body: state.privateWindow ? (
+        <p>Drift Pilot is unavailable in private windows.</p>
+      ) : (
+        <Suspense fallback={<p role="status">Loading Drift Pilot…</p>}>
+          <Pilot />
+        </Suspense>
       ),
     },
     {

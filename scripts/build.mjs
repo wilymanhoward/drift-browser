@@ -33,7 +33,10 @@ export async function buildElectron() {
   };
   await build({
     ...shared,
-    entryPoints: { 'main/index': 'src/main/index.ts' },
+    entryPoints: {
+      'main/index': 'src/main/index.ts',
+      'main/pilot': 'src/main/pilot.ts',
+    },
     minify: true,
     external: [
       'electron',

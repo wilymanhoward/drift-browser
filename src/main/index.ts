@@ -40,7 +40,12 @@ import { TabCard } from './tab-card';
 import { MediaCard } from './media-card';
 import { BrowserLibrary, parseBookmark } from './library';
 import { newTabResponse } from './new-tab';
-import { isWebURL, NEW_TAB_URL, resolveInput } from '../shared/navigation';
+import {
+  isWebURL,
+  NEW_TAB_URL,
+  SETTINGS_URL,
+  resolveInput,
+} from '../shared/navigation';
 import { PrivacyController, loadFilters, refreshFilters } from './privacy';
 import { randomUUID } from 'node:crypto';
 import { SettingsStore } from './settings';
@@ -884,6 +889,12 @@ async function createWindow(
     pageTools.extraItems = (page, params) => extensions.menuItems(page, params);
   let extensionTab: WebContents | null = null;
   const pageNotice = new PageNotice(win);
+  let pilot: ReturnType<typeof import('./pilot').createPilot> | undefined;
+  function stopPilot() {
+    if (!pilot) return false;
+    pilot.stop();
+    return true;
+  }
   const tabs: TabManager = new TabManager(
     win,
     () => {
@@ -922,6 +933,7 @@ async function createWindow(
         }),
       closeFind: () => pageTools.closeFind(),
       findActive: () => pageTools.find !== null,
+      stopPilot,
       pageAction: (action) => runPageAction(action),
       icons: profile.icons,
       essentials: profile.essentials,
@@ -1163,6 +1175,47 @@ async function createWindow(
   handle('drift:state', 0, state);
   handle('drift:default-browser', 1, defaultBrowser);
   handle('drift:update', 1, updateCommand);
+  handle('drift:pilot', 1, async (command) => {
+    if (command === 'stop') stopPilot();
+    else if (command === 'start' || command === 'copy') {
+      if (
+        privateWindow ||
+        tabs.active.state.url !== SETTINGS_URL ||
+        !win.isVisible() ||
+        win.isMinimized()
+      )
+        throw new Error('Open Settings in a regular window.');
+      if (command === 'start' && !pilot) {
+        // Separate build entry. Opening Settings does not load MCP or bind a socket.
+        const { createPilot } = module.require(
+          './pilot.cjs',
+        ) as typeof import('./pilot');
+        pilot = createPilot(
+          win,
+          () => {
+            const tab = tabs.active;
+            if (
+              !tab.layout?.visible ||
+              tab.previewSourceId ||
+              tab.view.webContents.isDestroyed()
+            )
+              throw new Error('No visible page.');
+            return tab.view.webContents;
+          },
+          (url) => tabs.create(url),
+          () => {
+            pilot = undefined;
+          },
+        );
+        await pilot.start();
+      }
+      if (command === 'copy') {
+        if (!pilot) throw new Error('Session expired.');
+        await pilot.copy();
+      }
+    } else if (command !== 'status') throw new Error('Invalid Pilot command.');
+    return pilot?.status() ?? { running: false, expiresAt: null, url: null };
+  });
   handle('drift:find', 1, (input) => pageTools.findCommand(parseFind(input)));
   handle('drift:workspace', 1, (input) =>
     tabs.workspace(parseWorkspace(input)),
@@ -1749,7 +1802,10 @@ async function createWindow(
       });
     });
   });
+  win.webContents.on('render-process-gone', stopPilot);
+  win.webContents.on('did-start-navigation', stopPilot);
   win.on('closed', () => {
+    stopPilot();
     cancelNative?.();
     stopFloating();
     logExit(`window closed, ${BrowserWindow.getAllWindows().length} left`);

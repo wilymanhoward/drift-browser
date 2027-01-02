@@ -325,6 +325,7 @@ export class TabManager {
       notice: (notice: import('./page-notice').Notice) => void;
       closeFind: () => void;
       findActive: () => boolean;
+      stopPilot?: () => boolean;
       pageAction: (action: PageAction) => void;
       icons: SiteIcons;
       essentials: Essentials;
@@ -2351,6 +2352,14 @@ export class TabManager {
     };
   }
   shortcut(input: Input): boolean {
+    if (
+      input.type === 'keyDown' &&
+      input.key === 'Escape' &&
+      input.control &&
+      input.alt &&
+      this.environment.stopPilot?.()
+    )
+      return true;
     if (
       input.type === 'keyDown' &&
       input.key === 'Escape' &&
